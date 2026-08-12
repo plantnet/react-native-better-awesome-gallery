@@ -1,4 +1,4 @@
-[![npm version](https://badge.fury.io/js/react-native-awesome-gallery.svg)](https://badge.fury.io/js/react-native-awesome-gallery)
+[![npm version](https://badge.fury.io/js/react-native-better-awesome-gallery.svg)](https://badge.fury.io/js/react-native-better-awesome-gallery)
 
 ## Support
 
@@ -42,7 +42,7 @@ If you love using React Native Awesome Gallery and would like to show your appre
 First you have to follow installation instructions of [Reanimated](https://docs.swmansion.com/react-native-reanimated/) and [react-native-gesture-handler](https://docs.swmansion.com/react-native-gesture-handler/)
 
 ```sh
-yarn add react-native-awesome-gallery
+yarn add react-native-better-awesome-gallery
 ```
 
 Expo is supported since SDK 40. More information [here](https://docs.expo.io/versions/latest/sdk/reanimated/)
@@ -52,7 +52,7 @@ Expo is supported since SDK 40. More information [here](https://docs.expo.io/ver
 Check out an [example folder](./example) for example with Expo Image
 
 ```js
-import Gallery from 'react-native-awesome-gallery';
+import Gallery from 'react-native-better-awesome-gallery';
 
 // ...
 
@@ -111,7 +111,7 @@ return (
 ## Methods
 
 ```js
-import Gallery, { GalleryRef } from 'react-native-awesome-gallery';
+import Gallery, { GalleryRef } from 'react-native-better-awesome-gallery';
 
 // ...
 

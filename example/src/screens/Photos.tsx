@@ -16,7 +16,7 @@ import {
 import AwesomeGallery, {
   GalleryRef,
   RenderItemInfo,
-} from 'react-native-awesome-gallery';
+} from 'react-native-better-awesome-gallery';
 import * as React from 'react';
 import type { NavParams } from '../navigation/types';
 import { Image } from 'expo-image';

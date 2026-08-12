@@ -3,7 +3,7 @@
   "compilerOptions": {
     "baseUrl": "./",
     "paths": {
-      "react-native-awesome-gallery": ["./src/index"]
+      "react-native-better-awesome-gallery": ["./src/index"]
     },
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,

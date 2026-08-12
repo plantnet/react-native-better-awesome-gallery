@@ -1,5 +1,5 @@
 {
-  "name": "react-native-awesome-gallery",
+  "name": "react-native-better-awesome-gallery",
   "version": "0.4.3",
   "description": "Awesome gallery with Reanimated",
   "main": "lib/commonjs/index",
@@ -13,7 +13,7 @@
     "android",
     "ios",
     "cpp",
-    "react-native-awesome-gallery.podspec",
+    "react-native-better-awesome-gallery.podspec",
     "!lib/typescript/example",
     "!android/build",
     "!ios/build",
@@ -37,14 +37,14 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pavelbabenko/react-native-awesome-gallery.git"
+    "url": "git+https://github.com/plantnet/react-native-better-awesome-gallery.git"
   },
   "author": "pavelbabenko <pavelbabenko01@gmail.com> (https://github.com/pavelbabenko)",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/pavelbabenko/react-native-awesome-gallery/issues"
+    "url": "https://github.com/plantnet/react-native-better-awesome-gallery/issues"
   },
-  "homepage": "https://github.com/pavelbabenko/react-native-awesome-gallery#readme",
+  "homepage": "https://github.com/plantnet/react-native-better-awesome-gallery#readme",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },
