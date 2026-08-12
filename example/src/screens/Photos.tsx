@@ -35,7 +35,7 @@ const renderItem = ({
   return (
     <Image
       source={item.uri}
-      style={StyleSheet.absoluteFillObject}
+      style={StyleSheet.absoluteFill}
       contentFit="contain"
       onLoad={(e) => {
         const { width, height } = e.source;
@@ -47,9 +47,8 @@ const renderItem = ({
 
 export const Photos = () => {
   const { top, bottom } = useSafeAreaInsets();
-  const { setParams, goBack } = useNavigation<
-    NavigationProp<NavParams, 'Photos'>
-  >();
+  const { setParams, goBack } =
+    useNavigation<NavigationProp<NavParams, 'Photos'>>();
   const isFocused = useIsFocused();
   const { params } = useRoute<RouteProp<NavParams, 'Photos'>>();
   const gallery = useRef<GalleryRef>(null);
@@ -81,7 +80,7 @@ export const Photos = () => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} testID="photos_screen">
       {infoVisible && (
         <Animated.View
           entering={mounted ? FadeInUp.duration(250) : undefined}
@@ -95,7 +94,7 @@ export const Photos = () => {
           ]}
         >
           <View style={styles.textContainer}>
-            <Text style={styles.headerText}>
+            <Text style={styles.headerText} testID="photos_counter">
               {params.index + 1} of {params.images.length}
             </Text>
           </View>
@@ -135,6 +134,7 @@ export const Photos = () => {
           <View style={styles.buttonsContainer}>
             <TouchableOpacity
               style={styles.textContainer}
+              testID="photos_previous"
               onPress={() =>
                 gallery.current?.setIndex(
                   params.index === 0
@@ -147,6 +147,7 @@ export const Photos = () => {
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.textContainer}
+              testID="photos_next"
               onPress={() =>
                 gallery.current?.setIndex(
                   params.index === params.images.length - 1

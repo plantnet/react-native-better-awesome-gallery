@@ -1,5 +1,6 @@
 import { defineAnimation } from 'react-native-reanimated';
 import type {
+  AnimationObject,
   WithDecayConfig,
   WithSpringConfig,
 } from 'react-native-reanimated';
@@ -9,10 +10,10 @@ const MIN_VELOCITY = 80;
 export function withDecaySpring(
   userConfig: WithDecayConfig & WithSpringConfig & { clamp: [number, number] },
   callback?: (finished?: boolean) => void
-) {
+): number {
   'worklet';
 
-  return defineAnimation(0, () => {
+  return defineAnimation<AnimationObject<number>>(0, () => {
     'worklet';
     const config = {
       deceleration: 0.997,
@@ -151,5 +152,5 @@ export function withDecaySpring(
         Math.abs(config.velocity || 0) > MIN_VELOCITY ? config.velocity : 0,
       callback,
     };
-  });
+  }) as unknown as number;
 }

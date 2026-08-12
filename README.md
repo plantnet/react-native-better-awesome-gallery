@@ -8,7 +8,7 @@ If you love using React Native Awesome Gallery and would like to show your appre
 
 <div style="text-align: center;">
   <h1 align="center">React Native Awesome Gallery</h1>
-  <h3 align="center">Photos gallery powered by Reanimated v3 and react-native-gesture-handler</h3>
+  <h3 align="center">Photos gallery powered by Reanimated and react-native-gesture-handler</h3>
 </div>
 
 <table style='width:100%;'>
@@ -37,9 +37,9 @@ If you love using React Native Awesome Gallery and would like to show your appre
 
 ## Installation
 
-> **_Note:_** Starting from v0.3.6 using Reanimated v3 is required
+> **_Note:_** Reanimated v3.2+ or v4 and react-native-gesture-handler v2+ are required. The library is tested against React Native 0.86 / Reanimated 4 / gesture-handler 3.
 
-First you have to follow installation instructions of [Reanimated v3](https://docs.swmansion.com/react-native-reanimated/) and [react-native-gesture-handler](https://docs.swmansion.com/react-native-gesture-handler/)
+First you have to follow installation instructions of [Reanimated](https://docs.swmansion.com/react-native-reanimated/) and [react-native-gesture-handler](https://docs.swmansion.com/react-native-gesture-handler/)
 
 ```sh
 yarn add react-native-awesome-gallery

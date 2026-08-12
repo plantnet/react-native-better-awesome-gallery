@@ -1,0 +1,2 @@
+yarn lint && yarn typescript
+if command -v actionlint >/dev/null 2>&1; then actionlint; fi

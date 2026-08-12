@@ -4,11 +4,13 @@ We want this community to be friendly and respectful to each other. Please follo
 
 ## Development workflow
 
-To get started with the project, run `yarn` in the root directory to install the required dependencies for each package:
+To get started with the project, run `yarn bootstrap` in the root directory to install the required dependencies for each package:
 
 ```sh
-yarn
+yarn bootstrap
 ```
+
+The example app is an [Expo](https://expo.dev) app (SDK 57 / React Native 0.86).
 
 While developing, you can run the [example app](/example/) to test your changes.
 
@@ -49,9 +51,13 @@ Remember to add tests for your change if possible. Run the unit tests by:
 yarn test
 ```
 
-To edit the Objective-C files, open `example/ios/AwesomeGalleryExample.xcworkspace` in XCode and find the source files at `Pods > Development Pods > react-native-awesome-gallery`.
+### End-to-end tests
 
-To edit the Kotlin files, open `example/android` in Android studio and find the source files at `reactnativeawesomegallery` under `Android`.
+E2E tests are written with [Maestro](https://maestro.dev) and live in `example/.maestro`. To run them on iOS:
+
+1. Install Maestro: `curl -fsSL "https://get.maestro.mobile.dev" | bash`
+2. Build and launch the example app on a simulator: `yarn example ios`
+3. Run the flows: `yarn example e2e:ios` (or `cd example && maestro test .maestro`)
 
 ### Commit message convention
 
@@ -78,10 +84,11 @@ Our pre-commit hooks verify that the linter and tests pass when committing.
 
 The `package.json` file contains various scripts for common tasks:
 
-- `yarn bootstrap`: setup project by installing all dependencies and pods.
+- `yarn bootstrap`: setup project by installing all dependencies.
 - `yarn typescript`: type-check files with TypeScript.
 - `yarn lint`: lint files with ESLint.
 - `yarn test`: run unit tests with Jest.
+- `yarn example e2e:ios`: run Maestro E2E tests against the example app (build it first with `yarn example ios`).
 - `yarn example start`: start the Metro server for the example app.
 - `yarn example android`: run the example app on Android.
 - `yarn example ios`: run the example app on iOS.

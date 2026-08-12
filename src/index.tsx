@@ -10,8 +10,8 @@ import {
   Image,
   StyleSheet,
   useWindowDimensions,
-  ViewStyle,
 } from 'react-native';
+import type { ViewStyle } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useDerivedValue,
@@ -23,6 +23,7 @@ import Animated, {
   withSpring,
   cancelAnimation,
 } from 'react-native-reanimated';
+import type { SharedValue } from 'react-native-reanimated';
 import {
   Gesture,
   GestureDetector,
@@ -82,7 +83,7 @@ const defaultRenderImage = ({
       }}
       source={{ uri: item }}
       resizeMode="contain"
-      style={StyleSheet.absoluteFillObject}
+      style={StyleSheet.absoluteFill}
     />
   );
 };
@@ -107,8 +108,8 @@ type Props<T> = EventsCallbacks & {
   index: number;
   isFirst: boolean;
   isLast: boolean;
-  translateX: Animated.SharedValue<number>;
-  currentIndex: Animated.SharedValue<number>;
+  translateX: SharedValue<number>;
+  currentIndex: SharedValue<number>;
   renderItem: RenderItem<T>;
   width: number;
   height: number;
@@ -196,10 +197,10 @@ const ResizableImage = React.memo(
     const originalLayout = useVector(width, 0);
     const layout = useVector(width, 0);
 
-    const isActive = useDerivedValue(() => currentIndex.value === index, [
-      currentIndex,
-      index,
-    ]);
+    const isActive = useDerivedValue(
+      () => currentIndex.value === index,
+      [currentIndex, index]
+    );
 
     useAnimatedReaction(
       () => {
@@ -985,7 +986,7 @@ const GalleryComponent = <T extends any>(
   }));
 
   const changeIndex = useCallback(
-    (newIndex) => {
+    (newIndex: number) => {
       onIndexChange?.(newIndex);
       setIndex(newIndex);
     },

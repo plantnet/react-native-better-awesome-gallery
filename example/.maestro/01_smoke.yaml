@@ -1,0 +1,11 @@
+# Smoke test: app launches and the gallery opens from the home grid
+appId: com.awesomegallery.example
+---
+- launchApp
+- assertVisible:
+    id: 'home_screen'
+- tapOn:
+    id: 'home_image_0'
+- assertVisible:
+    id: 'photos_screen'
+- assertVisible: '1 of 10'
