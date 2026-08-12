@@ -1,0 +1,51 @@
+# Gallery interactions: toolbar navigation, swipe between images,
+# toolbar visibility toggle, swipe down to close
+appId: com.awesomegallery.example
+---
+- launchApp
+- tapOn:
+    id: 'home_image_0'
+- assertVisible: '1 of 10'
+
+# Navigate with the toolbar buttons (uses ref.setIndex under the hood)
+- tapOn:
+    id: 'photos_next'
+- assertVisible: '2 of 10'
+- tapOn:
+    id: 'photos_previous'
+- assertVisible: '1 of 10'
+
+# "Previous" from the first image loops to the last one
+- tapOn:
+    id: 'photos_previous'
+- assertVisible: '10 of 10'
+- tapOn:
+    id: 'photos_next'
+- assertVisible: '1 of 10'
+
+# Swipe on the image pager
+- swipe:
+    start: 90%, 50%
+    end: 10%, 50%
+- assertVisible: '2 of 10'
+- swipe:
+    start: 10%, 50%
+    end: 90%, 50%
+- assertVisible: '1 of 10'
+
+# Single tap hides the toolbar, another tap brings it back
+- tapOn:
+    point: '50%,50%'
+- assertNotVisible:
+    id: 'photos_counter'
+- tapOn:
+    point: '50%,50%'
+- assertVisible:
+    id: 'photos_counter'
+
+# Swipe down closes the gallery and returns to the home grid
+- swipe:
+    start: 50%, 40%
+    end: 50%, 90%
+- assertVisible:
+    id: 'home_screen'

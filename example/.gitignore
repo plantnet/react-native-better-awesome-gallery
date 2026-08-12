@@ -1,0 +1,6 @@
+# Expo prebuild output (generated with `expo prebuild` / `expo run:*`)
+/ios
+/android
+.expo/
+dist/
+web-build/

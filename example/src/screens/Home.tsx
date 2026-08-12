@@ -25,10 +25,11 @@ export const Home = () => {
   const { navigate } = useNavigation<NavigationProp<NavParams>>();
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} testID="home_screen">
       {images.map((uri, index) => (
         <TouchableWithoutFeedback
           key={uri}
+          testID={`home_image_${index}`}
           onPress={() => navigate('Photos', { index, images })}
         >
           <Image source={uri} style={styles.image} />

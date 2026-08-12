@@ -3,7 +3,7 @@ import { resizeImage } from '../image';
 type Size = [number, number]; // [width, height]
 
 describe('image', () => {
-  /* eslint-disable */
+  /* eslint-disable prettier/prettier */
   const testData: {
     container: Size;
     items: [Size, Size][] // [imageSize, expectingSize]
