@@ -1,15 +1,11 @@
 [![npm version](https://badge.fury.io/js/react-native-better-awesome-gallery.svg)](https://badge.fury.io/js/react-native-better-awesome-gallery)
 
-## Support
-
-If you love using React Native Awesome Gallery and would like to show your appreciation, you can support the project by buying me a coffee. Your support helps me keep the project alive and continuously improving. Every little bit counts!
-
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/pavelbabenko)
-
 <div style="text-align: center;">
-  <h1 align="center">React Native Awesome Gallery</h1>
+  <h1 align="center">React Native Better Awesome Gallery</h1>
   <h3 align="center">Photos gallery powered by Reanimated and react-native-gesture-handler</h3>
 </div>
+
+> Maintained fork of [react-native-awesome-gallery](https://github.com/pavelbabenko/react-native-awesome-gallery) by [Pavel Babenko](https://github.com/pavelbabenko) — updated for React Native 0.86+, Reanimated 4 and the New Architecture, with unit + E2E test coverage.
 
 <table style='width:100%;'>
   <tr>
@@ -42,10 +38,10 @@ If you love using React Native Awesome Gallery and would like to show your appre
 First you have to follow installation instructions of [Reanimated](https://docs.swmansion.com/react-native-reanimated/) and [react-native-gesture-handler](https://docs.swmansion.com/react-native-gesture-handler/)
 
 ```sh
-yarn add react-native-better-awesome-gallery
+npm i react-native-better-awesome-gallery
 ```
 
-Expo is supported since SDK 40. More information [here](https://docs.expo.io/versions/latest/sdk/reanimated/)
+Expo is supported ([example app](./example) runs on Expo SDK 57). More information [here](https://docs.expo.dev/versions/latest/sdk/reanimated/)
 
 ## Usage
 
@@ -122,6 +118,12 @@ const ref = useRef<GalleryRef>(null);
 |----------|---------------------------|--------------------------------------------------|
 | setIndex | Sets active index         | `(newIndex: number, animated?: boolean) => void` |
 | reset    | Resets scale, translation | `(animated?: boolean) => void`                   |
+
+## Credits
+
+Original library by [Pavel Babenko](https://github.com/pavelbabenko) — this
+package is a fork of
+[pavelbabenko/react-native-awesome-gallery](https://github.com/pavelbabenko/react-native-awesome-gallery).
 
 ## License
 
