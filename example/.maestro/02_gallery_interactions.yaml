@@ -15,10 +15,10 @@ appId: com.awesomegallery.example
     id: 'photos_previous'
 - assertVisible: '1 of 10'
 
-# "Previous" from the first image loops to the last one
+# "Previous" from the first image loops to the end page
 - tapOn:
     id: 'photos_previous'
-- assertVisible: '10 of 10'
+- assertVisible: 'End'
 - tapOn:
     id: 'photos_next'
 - assertVisible: '1 of 10'

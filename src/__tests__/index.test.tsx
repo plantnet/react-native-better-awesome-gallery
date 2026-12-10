@@ -6,12 +6,31 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react-native';
+import { State } from 'react-native-gesture-handler';
+import {
+  fireGestureHandler,
+  getByGestureTestId,
+} from 'react-native-gesture-handler/jest-utils';
 import Gallery, { snapPoint, useVector } from '../index';
-import type { GalleryRef, RenderItemInfo } from '../index';
+import type {
+  GalleryRef,
+  RenderEndPageInfo,
+  RenderItemInfo,
+  RenderOverlayInfo,
+} from '../index';
 
 const renderTextItem = ({ item, index }: RenderItemInfo<string>) => (
   <Text testID={`item-${index}`}>{item}</Text>
+);
+
+const renderTextOverlay = ({ item, index }: RenderOverlayInfo<string>) => (
+  <Text testID={`overlay-${index}`}>{`overlay ${item}`}</Text>
+);
+
+const renderTextEndPage = ({ index, width, height }: RenderEndPageInfo) => (
+  <Text testID="end-page">{`end ${index} ${width}x${height}`}</Text>
 );
 
 const makeData = (length: number) =>
@@ -210,5 +229,358 @@ describe('Gallery', () => {
       />
     );
     expect(screen.getByTestId('item-0')).toBeTruthy();
+  });
+});
+
+describe('Gallery renderOverlay', () => {
+  it('renders an overlay for each mounted item', async () => {
+    await render(
+      <Gallery
+        data={makeData(10)}
+        numToRender={3}
+        renderItem={renderTextItem}
+        renderOverlay={renderTextOverlay}
+      />
+    );
+    expect(
+      screen.getByText('overlay https://example.com/image-0.jpg')
+    ).toBeTruthy();
+    expect(screen.getByTestId('overlay-1')).toBeTruthy();
+    expect(screen.queryByTestId('overlay-2')).toBeNull();
+  });
+
+  it('keeps the overlay out of the zoomed view of its item', async () => {
+    await render(
+      <Gallery
+        data={makeData(1)}
+        renderItem={renderTextItem}
+        renderOverlay={renderTextOverlay}
+      />
+    );
+    // The parent of the item is the view scaled and translated by the gestures
+    const zoomedView = screen.getByTestId('item-0').parent!;
+    expect(within(zoomedView).queryByTestId('overlay-0')).toBeNull();
+    // Its own wrapper lets the touches through to the page
+    const overlayWrapper = screen.getByTestId('overlay-0').parent!;
+    expect(overlayWrapper.props.pointerEvents).toBe('box-none');
+  });
+
+  it('can stop drawing an overlay which calls hooks', async () => {
+    const HookOverlay = ({ index }: RenderOverlayInfo<string>) => {
+      const [label] = React.useState(`hook overlay ${index}`);
+      return <Text testID={`overlay-${index}`}>{label}</Text>;
+    };
+    const { rerender } = await render(
+      <Gallery
+        data={makeData(1)}
+        renderItem={renderTextItem}
+        renderOverlay={HookOverlay}
+      />
+    );
+    expect(screen.getByText('hook overlay 0')).toBeTruthy();
+
+    await rerender(<Gallery data={makeData(1)} renderItem={renderTextItem} />);
+    expect(screen.queryByTestId('overlay-0')).toBeNull();
+    expect(screen.getByTestId('item-0')).toBeTruthy();
+  });
+});
+
+describe('Gallery renderEndPage', () => {
+  it('renders the end page after the last item, with the page size', async () => {
+    await render(
+      <Gallery
+        data={makeData(2)}
+        containerDimensions={{ width: 320, height: 480 }}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByTestId('item-1')).toBeTruthy();
+    expect(screen.getByText('end 2 320x480')).toBeTruthy();
+  });
+
+  it('counts the end page in the numToRender window', async () => {
+    await render(
+      <Gallery
+        data={makeData(10)}
+        numToRender={3}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.queryByTestId('end-page')).toBeNull();
+  });
+
+  it('opens on the end page with initialIndex = data.length', async () => {
+    await render(
+      <Gallery
+        data={makeData(10)}
+        initialIndex={10}
+        numToRender={3}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+    expect(screen.getByTestId('item-9')).toBeTruthy();
+    expect(screen.queryByTestId('item-8')).toBeNull();
+  });
+
+  it('reports the end page index on ref.setIndex', async () => {
+    const onIndexChange = jest.fn();
+    const ref = React.createRef<GalleryRef>();
+    await render(
+      <Gallery
+        ref={ref}
+        data={makeData(10)}
+        numToRender={3}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+
+    await act(() => {
+      ref.current?.setIndex(10, true);
+    });
+
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+    await waitFor(() => expect(onIndexChange).toHaveBeenCalledWith(10));
+  });
+
+  it('never renders an overlay on the end page', async () => {
+    const renderOverlay = jest.fn(renderTextOverlay);
+    await render(
+      <Gallery
+        data={makeData(1)}
+        renderItem={renderTextItem}
+        renderOverlay={renderOverlay}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+    expect(renderOverlay.mock.calls.map(([info]) => info.index)).not.toContain(
+      1
+    );
+  });
+
+  it('does not ask keyExtractor for the end page key', async () => {
+    const keyExtractor = jest.fn((item: string, _index: number) => item);
+    await render(
+      <Gallery
+        data={makeData(2)}
+        keyExtractor={keyExtractor}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(keyExtractor.mock.calls.map(([, index]) => index)).not.toContain(2);
+  });
+
+  it('shows the end page alone when there is no item', async () => {
+    await render(
+      <Gallery
+        data={[] as string[]}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+  });
+
+  it('stays on the end page when items are added', async () => {
+    const onIndexChange = jest.fn();
+    const { rerender } = await render(
+      <Gallery
+        data={makeData(5)}
+        initialIndex={5}
+        numToRender={3}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByText('end 5 750x1334')).toBeTruthy();
+
+    await rerender(
+      <Gallery
+        data={makeData(8)}
+        numToRender={3}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByText('end 8 750x1334')).toBeTruthy();
+    expect(screen.queryByTestId('item-5')).toBeNull();
+    await waitFor(() => expect(onIndexChange).toHaveBeenLastCalledWith(8));
+  });
+
+  it('stays on the end page when items are removed', async () => {
+    const onIndexChange = jest.fn();
+    const { rerender } = await render(
+      <Gallery
+        data={makeData(5)}
+        initialIndex={5}
+        numToRender={3}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+
+    await rerender(
+      <Gallery
+        data={makeData(2)}
+        numToRender={3}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByText('end 2 750x1334')).toBeTruthy();
+    await waitFor(() => expect(onIndexChange).toHaveBeenLastCalledWith(2));
+  });
+
+  it('can stop drawing an end page which calls hooks', async () => {
+    const HookEndPage = ({ index }: RenderEndPageInfo) => {
+      const [label] = React.useState(`hook end ${index}`);
+      return <Text>{label}</Text>;
+    };
+    const { rerender } = await render(
+      <Gallery
+        data={makeData(1)}
+        renderItem={renderTextItem}
+        renderEndPage={HookEndPage}
+      />
+    );
+    expect(screen.getByText('hook end 1')).toBeTruthy();
+
+    await rerender(<Gallery data={makeData(1)} renderItem={renderTextItem} />);
+    expect(screen.queryByText('hook end 1')).toBeNull();
+  });
+
+  it('goes back to the last item when the end page is removed', async () => {
+    const onIndexChange = jest.fn();
+    const { rerender } = await render(
+      <Gallery
+        data={makeData(5)}
+        initialIndex={5}
+        numToRender={3}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+
+    await rerender(
+      <Gallery
+        data={makeData(5)}
+        numToRender={3}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+      />
+    );
+    expect(screen.queryByTestId('end-page')).toBeNull();
+    expect(screen.getByTestId('item-4')).toBeTruthy();
+    await waitFor(() => expect(onIndexChange).toHaveBeenLastCalledWith(4));
+  });
+
+  it('loops from the first item back to the end page', async () => {
+    await render(
+      <Gallery
+        data={makeData(5)}
+        numToRender={3}
+        loop
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    // with loop, the end page is the previous neighbour of index 0
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+    expect(screen.getByTestId('item-1')).toBeTruthy();
+    expect(screen.queryByTestId('item-4')).toBeNull();
+  });
+});
+
+describe('Gallery gestures with an end page', () => {
+  const dimensions = { width: 300, height: 600 };
+
+  // A swipe of most of the page, quick enough to snap to the next page
+  const swipe = (testId: string, translationX: number) =>
+    act(() => {
+      fireGestureHandler(getByGestureTestId(testId), [
+        { state: State.BEGAN, translationX: 0, velocityX: 0 },
+        { state: State.ACTIVE, translationX: translationX / 10 },
+        { translationX: translationX / 2 },
+        { translationX, velocityX: translationX * 4 },
+        { state: State.END, translationX, velocityX: translationX * 4 },
+      ]);
+    });
+
+  const renderGallery = (props: { initialIndex: number; loop?: boolean }) => {
+    const onIndexChange = jest.fn();
+    return render(
+      <Gallery
+        data={makeData(3)}
+        containerDimensions={dimensions}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+        {...props}
+      />
+    ).then(() => onIndexChange);
+  };
+
+  it('swipes from the last item to the end page and back', async () => {
+    const onIndexChange = await renderGallery({ initialIndex: 2 });
+
+    await swipe('gallery-pan-2', -250);
+    await waitFor(() => expect(onIndexChange).toHaveBeenLastCalledWith(3));
+
+    await swipe('gallery-pan-3', 250);
+    await waitFor(() => expect(onIndexChange).toHaveBeenLastCalledWith(2));
+  });
+
+  it('stays on the end page past it without loop', async () => {
+    const onIndexChange = await renderGallery({ initialIndex: 3 });
+    onIndexChange.mockClear();
+
+    await swipe('gallery-pan-3', -250);
+    expect(onIndexChange).not.toHaveBeenCalledWith(4);
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+  });
+
+  it('loops from the end page to the first item and back', async () => {
+    const onIndexChange = await renderGallery({ initialIndex: 3, loop: true });
+
+    await swipe('gallery-pan-3', -250);
+    await waitFor(() => expect(onIndexChange).toHaveBeenLastCalledWith(0));
+
+    await swipe('gallery-pan-0', 250);
+    await waitFor(() => expect(onIndexChange).toHaveBeenLastCalledWith(3));
+  });
+
+  it('never zooms or taps the end page', async () => {
+    await render(
+      <Gallery
+        data={makeData(1)}
+        initialIndex={1}
+        containerDimensions={dimensions}
+        onTap={jest.fn()}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(getByGestureTestId('gallery-pinch-1').config.enabled).toBe(false);
+    expect(getByGestureTestId('gallery-double-tap-1').config.enabled).toBe(
+      false
+    );
+    expect(getByGestureTestId('gallery-tap-1').config.enabled).toBe(false);
+    expect(getByGestureTestId('gallery-pan-1').config.enabled).toBe(true);
+    // The items keep theirs
+    expect(getByGestureTestId('gallery-pinch-0').config.enabled).toBe(true);
+    expect(getByGestureTestId('gallery-tap-0').config.enabled).toBe(true);
   });
 });

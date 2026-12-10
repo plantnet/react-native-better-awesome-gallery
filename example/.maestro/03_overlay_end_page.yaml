@@ -1,0 +1,34 @@
+# Overlay on each image and the end page after the last image
+appId: com.awesomegallery.example
+---
+- launchApp
+- tapOn:
+    id: 'home_image_9'
+- assertVisible: '10 of 10'
+
+# The overlay of the image is drawn above it
+- assertVisible:
+    id: 'photos_overlay_9'
+
+# Swiping past the last image shows the end page
+- swipe:
+    start: 90%, 50%
+    end: 10%, 50%
+- assertVisible: 'End'
+- assertVisible:
+    id: 'photos_end_page'
+
+# Swiping back from the end page shows the last image again
+- swipe:
+    start: 10%, 30%
+    end: 90%, 30%
+- assertVisible: '10 of 10'
+- swipe:
+    start: 90%, 30%
+    end: 10%, 30%
+- assertVisible: 'End'
+
+# Its content is interactive
+- tapOn:
+    id: 'photos_end_page_restart'
+- assertVisible: '1 of 10'
