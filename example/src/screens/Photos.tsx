@@ -15,7 +15,9 @@ import {
 } from 'react-native';
 import AwesomeGallery, {
   GalleryRef,
+  RenderEndPageInfo,
   RenderItemInfo,
+  RenderOverlayInfo,
 } from 'react-native-better-awesome-gallery';
 import * as React from 'react';
 import type { NavParams } from '../navigation/types';
@@ -44,6 +46,13 @@ const renderItem = ({
     />
   );
 };
+
+// Stays in the corner while the image is zoomed or panned
+const renderOverlay = ({ index }: RenderOverlayInfo<{ uri: string }>) => (
+  <View style={styles.badge} testID={`photos_overlay_${index}`}>
+    <Text style={styles.badgeText}>#{index + 1}</Text>
+  </View>
+);
 
 export const Photos = () => {
   const { top, bottom } = useSafeAreaInsets();
@@ -74,6 +83,22 @@ export const Photos = () => {
     [isFocused, setParams]
   );
 
+  // The end page comes after the last image
+  const pageCount = params.images.length + 1;
+  const isEndPage = params.index === params.images.length;
+
+  const renderEndPage = ({ width }: RenderEndPageInfo) => (
+    <View style={[styles.endPage, { width }]} testID="photos_end_page">
+      <Text style={styles.endPageText}>You have seen all the photos</Text>
+      <TouchableOpacity
+        testID="photos_end_page_restart"
+        onPress={() => gallery.current?.setIndex(0, true)}
+      >
+        <Text style={styles.buttonText}>Back to the first one</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
   const onTap = () => {
     StatusBar.setHidden(infoVisible, 'slide');
     setInfoVisible(!infoVisible);
@@ -95,7 +120,9 @@ export const Photos = () => {
         >
           <View style={styles.textContainer}>
             <Text style={styles.headerText} testID="photos_counter">
-              {params.index + 1} of {params.images.length}
+              {isEndPage
+                ? 'End'
+                : `${params.index + 1} of ${params.images.length}`}
             </Text>
           </View>
         </Animated.View>
@@ -105,6 +132,8 @@ export const Photos = () => {
         data={params.images.map((uri) => ({ uri }))}
         keyExtractor={(item) => item.uri}
         renderItem={renderItem}
+        renderOverlay={renderOverlay}
+        renderEndPage={renderEndPage}
         initialIndex={params.index}
         numToRender={3}
         doubleTapInterval={150}
@@ -137,9 +166,7 @@ export const Photos = () => {
               testID="photos_previous"
               onPress={() =>
                 gallery.current?.setIndex(
-                  params.index === 0
-                    ? params.images.length - 1
-                    : params.index - 1
+                  params.index === 0 ? pageCount - 1 : params.index - 1
                 )
               }
             >
@@ -150,9 +177,7 @@ export const Photos = () => {
               testID="photos_next"
               onPress={() =>
                 gallery.current?.setIndex(
-                  params.index === params.images.length - 1
-                    ? 0
-                    : params.index + 1,
+                  params.index === pageCount - 1 ? 0 : params.index + 1,
                   true
                 )
               }
@@ -193,6 +218,29 @@ const styles = StyleSheet.create({
   },
   bottomToolBar: {
     bottom: 0,
+  },
+  badge: {
+    position: 'absolute',
+    top: 120,
+    left: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+  },
+  badgeText: {
+    color: 'white',
+    fontWeight: '600',
+  },
+  endPage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 24,
+  },
+  endPageText: {
+    fontSize: 18,
+    color: 'white',
   },
   headerText: {
     fontSize: 16,

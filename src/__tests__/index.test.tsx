@@ -6,12 +6,26 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react-native';
 import Gallery, { snapPoint, useVector } from '../index';
-import type { GalleryRef, RenderItemInfo } from '../index';
+import type {
+  GalleryRef,
+  RenderEndPageInfo,
+  RenderItemInfo,
+  RenderOverlayInfo,
+} from '../index';
 
 const renderTextItem = ({ item, index }: RenderItemInfo<string>) => (
   <Text testID={`item-${index}`}>{item}</Text>
+);
+
+const renderTextOverlay = ({ item, index }: RenderOverlayInfo<string>) => (
+  <Text testID={`overlay-${index}`}>{`overlay ${item}`}</Text>
+);
+
+const renderTextEndPage = ({ index, width, height }: RenderEndPageInfo) => (
+  <Text testID="end-page">{`end ${index} ${width}x${height}`}</Text>
 );
 
 const makeData = (length: number) =>
@@ -210,5 +224,202 @@ describe('Gallery', () => {
       />
     );
     expect(screen.getByTestId('item-0')).toBeTruthy();
+  });
+});
+
+describe('Gallery renderOverlay', () => {
+  it('renders an overlay for each mounted item', async () => {
+    await render(
+      <Gallery
+        data={makeData(10)}
+        numToRender={3}
+        renderItem={renderTextItem}
+        renderOverlay={renderTextOverlay}
+      />
+    );
+    expect(
+      screen.getByText('overlay https://example.com/image-0.jpg')
+    ).toBeTruthy();
+    expect(screen.getByTestId('overlay-1')).toBeTruthy();
+    expect(screen.queryByTestId('overlay-2')).toBeNull();
+  });
+
+  it('keeps the overlay out of the zoomed view of its item', async () => {
+    await render(
+      <Gallery
+        data={makeData(1)}
+        renderItem={renderTextItem}
+        renderOverlay={renderTextOverlay}
+      />
+    );
+    // The parent of the item is the view scaled and translated by the gestures
+    const zoomedView = screen.getByTestId('item-0').parent!;
+    expect(within(zoomedView).queryByTestId('overlay-0')).toBeNull();
+    // Its own wrapper lets the touches through to the page
+    const overlayWrapper = screen.getByTestId('overlay-0').parent!;
+    expect(overlayWrapper.props.style).toEqual(
+      expect.objectContaining({ pointerEvents: 'box-none' })
+    );
+  });
+
+  it('renders no wrapper when the overlay is empty', async () => {
+    const { container } = await render(
+      <Gallery
+        data={makeData(1)}
+        renderItem={renderTextItem}
+        renderOverlay={() => null}
+      />
+    );
+    const overlayWrappers = container.queryAll(
+      (i) => i.type === 'View' && i.props.style?.pointerEvents === 'box-none'
+    );
+    expect(overlayWrappers).toHaveLength(0);
+  });
+});
+
+describe('Gallery renderEndPage', () => {
+  it('renders the end page after the last item, with the page size', async () => {
+    await render(
+      <Gallery
+        data={makeData(2)}
+        containerDimensions={{ width: 320, height: 480 }}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByTestId('item-1')).toBeTruthy();
+    expect(screen.getByText('end 2 320x480')).toBeTruthy();
+  });
+
+  it('counts the end page in the numToRender window', async () => {
+    await render(
+      <Gallery
+        data={makeData(10)}
+        numToRender={3}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.queryByTestId('end-page')).toBeNull();
+  });
+
+  it('opens on the end page with initialIndex = data.length', async () => {
+    await render(
+      <Gallery
+        data={makeData(10)}
+        initialIndex={10}
+        numToRender={3}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+    expect(screen.getByTestId('item-9')).toBeTruthy();
+    expect(screen.queryByTestId('item-8')).toBeNull();
+  });
+
+  it('reports the end page index on ref.setIndex', async () => {
+    const onIndexChange = jest.fn();
+    const ref = React.createRef<GalleryRef>();
+    await render(
+      <Gallery
+        ref={ref}
+        data={makeData(10)}
+        numToRender={3}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+
+    await act(() => {
+      ref.current?.setIndex(10, true);
+    });
+
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+    await waitFor(() => expect(onIndexChange).toHaveBeenCalledWith(10));
+  });
+
+  it('never renders an overlay on the end page', async () => {
+    const renderOverlay = jest.fn(renderTextOverlay);
+    await render(
+      <Gallery
+        data={makeData(1)}
+        renderItem={renderTextItem}
+        renderOverlay={renderOverlay}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+    expect(renderOverlay.mock.calls.map(([info]) => info.index)).not.toContain(
+      1
+    );
+  });
+
+  it('does not ask keyExtractor for the end page key', async () => {
+    const keyExtractor = jest.fn((item: string, _index: number) => item);
+    await render(
+      <Gallery
+        data={makeData(2)}
+        keyExtractor={keyExtractor}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(keyExtractor.mock.calls.map(([, index]) => index)).not.toContain(2);
+  });
+
+  it('shows the end page alone when there is no item', async () => {
+    await render(
+      <Gallery
+        data={[] as string[]}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+  });
+
+  it('goes back to the last item when the end page is removed', async () => {
+    const onIndexChange = jest.fn();
+    const { rerender } = await render(
+      <Gallery
+        data={makeData(5)}
+        initialIndex={5}
+        numToRender={3}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+
+    await rerender(
+      <Gallery
+        data={makeData(5)}
+        numToRender={3}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+      />
+    );
+    expect(screen.queryByTestId('end-page')).toBeNull();
+    expect(screen.getByTestId('item-4')).toBeTruthy();
+    await waitFor(() => expect(onIndexChange).toHaveBeenLastCalledWith(4));
+  });
+
+  it('loops from the first item back to the end page', async () => {
+    await render(
+      <Gallery
+        data={makeData(5)}
+        numToRender={3}
+        loop
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    // with loop, the end page is the previous neighbour of index 0
+    expect(screen.getByTestId('end-page')).toBeTruthy();
+    expect(screen.getByTestId('item-1')).toBeTruthy();
+    expect(screen.queryByTestId('item-4')).toBeNull();
   });
 });

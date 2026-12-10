@@ -29,6 +29,8 @@
 - Fully customizable
 - Both orientations (portrait + landscape)
 - Infinite list
+- Overlays above each image that ignore its zoom and pan
+- An extra end page after the last image (a map, a "see more" screen...)
 - Supports both iOS and Android.
 
 ## Installation
@@ -64,12 +66,54 @@ return (
 );
 ```
 
+### Overlay above each image
+
+`renderOverlay` draws a component above each item, in the page but outside the
+zoomed image: it follows the swipe between pages, not the zoom, the pan nor the
+swipe to close of the image. Its wrapper fills the page with
+`pointerEvents: 'box-none'`, so the empty space lets the gestures through to the
+image. A touchable of the overlay keeps its own touches: keep it small, a swipe
+starting on it does not page.
+
+```tsx
+<Gallery
+  data={images}
+  renderOverlay={({ item, index }) => (
+    <View style={{ position: 'absolute', top: 16, left: 16 }}>
+      <Text>{index + 1}</Text>
+    </View>
+  )}
+/>
+```
+
+### End page
+
+`renderEndPage` adds a page after the last item, swiped to like an image. Its
+content is never zoomed: only the swipes between pages and the swipe to close
+act on it, so its touchables don't fire `onTap`, `onDoubleTap` nor
+`onLongPress`.
+
+The end page has the index `data.length`: `onIndexChange` reports it,
+`initialIndex` and `ref.setIndex` accept it, and with `loop` it sits between the
+last item and the first one. `renderOverlay` is not called for it. Removing the
+end page while it is shown moves the gallery to the last item.
+
+```tsx
+<Gallery
+  data={images}
+  onIndexChange={(index) => setIsEndPage(index === images.length)}
+  renderEndPage={({ width, height }) => <Map style={{ width, height }} />}
+/>
+```
+
 ## Props
 
 | Prop                             | Description                                                                                                                                                                     | Type                                                                                             | Default                                                                |
 |----------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|------------------------------------------------------------------------|
 | data                             | Array of items to render                                                                                                                                                        | `T[]`                                                                                            | `undefined`                                                            |
 | renderItem?                      | Callback func which can be used to render custom image component, e.g `FastImage`. NOTE: You have to call `setImageDimensions({width, height})` parameter after image is loaded | `(renderItemInfo: {item: T, index: number, setImageDimensions: Function}) => React.ReactElement` | `undefined`                                                            |
+| renderOverlay?                   | Renders a component above each item, which ignores its zoom and pan. See [Overlay above each image](#overlay-above-each-image)                                                 | `(overlayInfo: {item: T, index: number}) => ReactElement \| null` | `undefined` |
+| renderEndPage?                   | Renders an extra page after the last item, at index `data.length`. See [End page](#end-page)                                                                                    | `(endPageInfo: {index: number, width: number, height: number}) => ReactElement \| null` | `undefined` |
 | keyExtractor?                    | Callback func which provides unique keys for items                                                                                                                              | `(item: T, index: number) => string or number`                                                   | Takes `id` or `key` or `_id` from `Item`, otherwise puts `Item` as key |
 | initialIndex?                    | The initial image index                                                                                                                                                         | `number`                                                                                         | `0`                                                                    |
 | onIndexChange?                   | Is called when index of active item is changed                                                                                                                                  | `(newIndex: number) => void`                                                                     | `undefined`                                                            |

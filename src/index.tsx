@@ -9,6 +9,7 @@ import {
   I18nManager,
   Image,
   StyleSheet,
+  View,
   useWindowDimensions,
 } from 'react-native';
 import type { ViewStyle } from 'react-native';
@@ -71,6 +72,21 @@ export type RenderItemInfo<T> = {
   setImageDimensions: (imageDimensions: Dimensions) => void;
 };
 
+export type RenderOverlayInfo<T> = {
+  index: number;
+  item: T;
+};
+
+export type RenderEndPageInfo = {
+  /** Page index of the end page: always `data.length` */
+  index: number;
+  width: number;
+  height: number;
+};
+
+/** Key of the end page among the item keys */
+const END_PAGE_KEY = '__better-awesome-gallery-end-page__';
+
 const defaultRenderImage = ({
   item,
   setImageDimensions,
@@ -103,6 +119,14 @@ type RenderItem<T> = (
   imageInfo: RenderItemInfo<T>
 ) => React.ReactElement | null;
 
+type RenderOverlay<T> = (
+  overlayInfo: RenderOverlayInfo<T>
+) => React.ReactElement | null;
+
+type RenderEndPage = (
+  endPageInfo: RenderEndPageInfo
+) => React.ReactElement | null;
+
 type Props<T> = EventsCallbacks & {
   item: T;
   index: number;
@@ -111,6 +135,10 @@ type Props<T> = EventsCallbacks & {
   translateX: SharedValue<number>;
   currentIndex: SharedValue<number>;
   renderItem: RenderItem<T>;
+  renderOverlay?: RenderOverlay<T>;
+  /** The extra page after the items: rendered by renderEndPage, never zoomed */
+  isEndPage: boolean;
+  renderEndPage?: RenderEndPage;
   width: number;
   height: number;
   length: number;
@@ -152,6 +180,9 @@ const ResizableImage = React.memo(
     isLast,
     currentIndex,
     renderItem,
+    renderOverlay,
+    isEndPage,
+    renderEndPage,
     width,
     height,
     onSwipeToClose,
@@ -364,6 +395,16 @@ const ResizableImage = React.memo(
       layout.y.value = imgLayout.height;
     };
 
+    // The end page fills the page: never wider than it, so a pan always pages through it
+    useEffect(() => {
+      if (!isEndPage) {
+        return;
+      }
+      layout.x.value = width;
+      layout.y.value = height;
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isEndPage, width, height]);
+
     useEffect(() => {
       if (originalLayout.x.value === 0 && originalLayout.y.value === 0) {
         return;
@@ -384,7 +425,7 @@ const ResizableImage = React.memo(
     const scaleOffset = useSharedValue(1);
 
     const pinchGesture = Gesture.Pinch()
-      .enabled(pinchEnabled)
+      .enabled(pinchEnabled && !isEndPage)
       .onStart(({ focalX, focalY }) => {
         'worklet';
         if (!isActive.value) return;
@@ -762,7 +803,7 @@ const ResizableImage = React.memo(
     const interruptedScroll = useSharedValue(false);
 
     const tapGesture = Gesture.Tap()
-      .enabled(!!onTap)
+      .enabled(!!onTap && !isEndPage)
       .numberOfTaps(1)
       .maxDistance(10)
       .onBegin(() => {
@@ -781,7 +822,7 @@ const ResizableImage = React.memo(
       });
 
     const doubleTapGesture = Gesture.Tap()
-      .enabled(doubleTapEnabled)
+      .enabled(doubleTapEnabled && !isEndPage)
       .numberOfTaps(2)
       .maxDelay(doubleTapInterval)
       .onEnd(({ x, y, numberOfPointers }) => {
@@ -824,7 +865,7 @@ const ResizableImage = React.memo(
       });
 
     const longPressGesture = Gesture.LongPress()
-      .enabled(!!onLongPress)
+      .enabled(!!onLongPress && !isEndPage)
       .maxDistance(10)
       .onStart(() => {
         'worklet';
@@ -837,18 +878,9 @@ const ResizableImage = React.memo(
         }
       });
 
+    // Positions the page in the row, overlay included: in a loop, the first page
+    // follows the last one and the other way round
     const containerAnimatedStyle = useAnimatedStyle(() => {
-      return {
-        zIndex: index === currentIndex.value ? 1 : 0,
-        transform: [
-          {
-            translateX: getPosition(rtl ? index : -index),
-          },
-        ],
-      };
-    });
-
-    const animatedStyle = useAnimatedStyle(() => {
       const isNextForLast =
         loop &&
         isFirst &&
@@ -860,42 +892,62 @@ const ResizableImage = React.memo(
         currentIndex.value === 0 &&
         translateX.value > getPosition(0);
       return {
+        zIndex: index === currentIndex.value ? 1 : 0,
         transform: [
           {
             translateX:
-              offset.x.value +
-              translation.x.value -
+              getPosition(rtl ? index : -index) -
               (isNextForLast ? getPosition(rtl ? -length : length) : 0) +
               (isPrevForFirst ? getPosition(rtl ? -length : length) : 0),
           },
+        ],
+      };
+    });
+
+    const animatedStyle = useAnimatedStyle(() => {
+      return {
+        transform: [
+          { translateX: offset.x.value + translation.x.value },
           { translateY: offset.y.value + translation.y.value },
           { scale: scale.value },
         ],
       };
     });
 
+    const overlay =
+      renderOverlay && !isEndPage ? renderOverlay({ item, index }) : null;
+
     return (
-      <GestureDetector
-        gesture={Gesture.Race(
-          Gesture.Simultaneous(
-            longPressGesture,
-            Gesture.Race(panGesture, pinchGesture)
-          ),
-          Gesture.Exclusive(doubleTapGesture, tapGesture)
-        )}
+      <Animated.View
+        style={[
+          styles.itemContainer,
+          { width, height },
+          containerAnimatedStyle,
+        ]}
       >
-        <Animated.View
-          style={[
-            styles.itemContainer,
-            { width, height },
-            containerAnimatedStyle,
-          ]}
+        <GestureDetector
+          gesture={Gesture.Race(
+            Gesture.Simultaneous(
+              longPressGesture,
+              Gesture.Race(panGesture, pinchGesture)
+            ),
+            Gesture.Exclusive(doubleTapGesture, tapGesture)
+          )}
         >
-          <Animated.View style={[{ width, height }, animatedStyle]}>
-            {renderItem(itemProps)}
-          </Animated.View>
-        </Animated.View>
-      </GestureDetector>
+          <View style={{ width, height }}>
+            <Animated.View style={[{ width, height }, animatedStyle]}>
+              {isEndPage
+                ? (renderEndPage?.({ index, width, height }) ?? null)
+                : renderItem(itemProps)}
+            </Animated.View>
+          </View>
+        </GestureDetector>
+        {overlay ? (
+          // Outside the gesture detector: the empty space lets the touches
+          // through to the page, a touchable of the overlay keeps its own
+          <View style={styles.overlay}>{overlay}</View>
+        ) : null}
+      </Animated.View>
     );
   }
 );
@@ -912,6 +964,17 @@ type GalleryProps<T> = EventsCallbacks & {
   data: T[];
 
   renderItem?: RenderItem<T>;
+  /**
+   * Drawn above each item, in the page but not in the image: it follows the
+   * swipe between pages, not the zoom nor the pan of the image
+   */
+  renderOverlay?: RenderOverlay<T>;
+  /**
+   * An extra page after the last item (index `data.length`), swiped to like an
+   * image. Its content is never zoomed: only the swipes between pages and the
+   * swipe to close act on it, the taps are left to its content
+   */
+  renderEndPage?: RenderEndPage;
   keyExtractor?: (item: T, index: number) => string | number;
   initialIndex?: number;
   onIndexChange?: (index: number) => void;
@@ -938,6 +1001,8 @@ const GalleryComponent = <T extends any>(
   {
     data,
     renderItem = defaultRenderImage,
+    renderOverlay,
+    renderEndPage,
     initialIndex = 0,
     numToRender = 5,
     emptySpaceWidth = SPACE_BETWEEN_IMAGES,
@@ -965,7 +1030,9 @@ const GalleryComponent = <T extends any>(
   const windowDimensions = useWindowDimensions();
   const dimensions = containerDimensions || windowDimensions;
 
-  const isLoop = loop && data?.length > 1;
+  const pageCount = (data?.length ?? 0) + (renderEndPage ? 1 : 0);
+
+  const isLoop = loop && pageCount > 1;
 
   const [index, setIndex] = useState(initialIndex);
 
@@ -1006,7 +1073,7 @@ const GalleryComponent = <T extends any>(
 
   useImperativeHandle(ref, () => ({
     setIndex(newIndex: number, animated?: boolean) {
-      refs.current?.[index].reset(false);
+      refs.current?.[index]?.reset(false);
       setIndex(newIndex);
       currentIndex.value = newIndex;
       if (animated) {
@@ -1024,24 +1091,26 @@ const GalleryComponent = <T extends any>(
   }));
 
   useEffect(() => {
-    if (index >= data.length) {
-      const newIndex = data.length - 1;
+    if (index >= pageCount) {
+      const newIndex = pageCount - 1;
       setIndex(newIndex);
       currentIndex.value = newIndex;
       translateX.value = newIndex * -(dimensions.width + emptySpaceWidth);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data?.length, dimensions.width]);
+  }, [pageCount, dimensions.width]);
 
   return (
     <GestureHandlerRootView style={[styles.container, style]}>
       <Animated.View style={[styles.rowContainer, animatedStyle]}>
-        {data.map((item: any, i) => {
+        {Array.from({ length: pageCount }, (_, i) => {
           const isFirst = i === 0;
+          const isEndPage = i === data.length;
+          const item: any = isEndPage ? undefined : data[i];
 
           const outOfLoopRenderRange =
             !isLoop ||
-            (Math.abs(i - index) < data.length - (numToRender - 1) / 2 &&
+            (Math.abs(i - index) < pageCount - (numToRender - 1) / 2 &&
               Math.abs(i - index) > (numToRender - 1) / 2);
 
           const hidden =
@@ -1055,9 +1124,11 @@ const GalleryComponent = <T extends any>(
             // @ts-ignore
             <ResizableImage
               key={
-                keyExtractor
-                  ? keyExtractor(item, i)
-                  : item.id || item.key || item._id || item
+                isEndPage
+                  ? END_PAGE_KEY
+                  : keyExtractor
+                    ? keyExtractor(item, i)
+                    : item.id || item.key || item._id || item
               }
               {...{
                 translateX,
@@ -1065,9 +1136,12 @@ const GalleryComponent = <T extends any>(
                 currentIndex,
                 index: i,
                 isFirst,
-                isLast: i === data.length - 1,
-                length: data.length,
+                isLast: i === pageCount - 1,
+                length: pageCount,
                 renderItem,
+                renderOverlay,
+                isEndPage,
+                renderEndPage,
                 emptySpaceWidth,
                 doubleTapScale,
                 doubleTapInterval,
@@ -1102,6 +1176,14 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: 'black' },
   rowContainer: { flex: 1 },
   itemContainer: { position: 'absolute' },
+  overlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    pointerEvents: 'box-none',
+  },
 });
 
 export default Gallery;
