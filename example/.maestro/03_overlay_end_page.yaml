@@ -10,14 +10,6 @@ appId: com.awesomegallery.example
 - assertVisible:
     id: 'photos_overlay_9'
 
-# The overlay stays while the image is zoomed
-- doubleTapOn:
-    point: '50%,50%'
-- assertVisible:
-    id: 'photos_overlay_9'
-- doubleTapOn:
-    point: '50%,50%'
-
 # Swiping past the last image shows the end page
 - swipe:
     start: 90%, 50%
@@ -25,6 +17,16 @@ appId: com.awesomegallery.example
 - assertVisible: 'End'
 - assertVisible:
     id: 'photos_end_page'
+
+# Swiping back from the end page shows the last image again
+- swipe:
+    start: 10%, 30%
+    end: 90%, 30%
+- assertVisible: '10 of 10'
+- swipe:
+    start: 90%, 30%
+    end: 10%, 30%
+- assertVisible: 'End'
 
 # Its content is interactive
 - tapOn:

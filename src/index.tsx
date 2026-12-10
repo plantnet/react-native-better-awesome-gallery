@@ -127,6 +127,24 @@ type RenderEndPage = (
   endPageInfo: RenderEndPageInfo
 ) => React.ReactElement | null;
 
+// The render functions run in components of their own, so that the hooks they
+// may call never become hooks of the page, whose count must not change
+const OverlayHost = <T,>({
+  renderOverlay,
+  info,
+}: {
+  renderOverlay: RenderOverlay<T>;
+  info: RenderOverlayInfo<T>;
+}) => renderOverlay(info);
+
+const EndPageHost = ({
+  renderEndPage,
+  info,
+}: {
+  renderEndPage: RenderEndPage;
+  info: RenderEndPageInfo;
+}) => renderEndPage(info);
+
 type Props<T> = EventsCallbacks & {
   item: T;
   index: number;
@@ -406,7 +424,10 @@ const ResizableImage = React.memo(
     }, [isEndPage, width, height]);
 
     useEffect(() => {
-      if (originalLayout.x.value === 0 && originalLayout.y.value === 0) {
+      if (
+        isEndPage ||
+        (originalLayout.x.value === 0 && originalLayout.y.value === 0)
+      ) {
         return;
       }
       setImageDimensions({
@@ -425,6 +446,7 @@ const ResizableImage = React.memo(
     const scaleOffset = useSharedValue(1);
 
     const pinchGesture = Gesture.Pinch()
+      .withTestId(`gallery-pinch-${index}`)
       .enabled(pinchEnabled && !isEndPage)
       .onStart(({ focalX, focalY }) => {
         'worklet';
@@ -564,6 +586,7 @@ const ResizableImage = React.memo(
     );
 
     const panGesture = Gesture.Pan()
+      .withTestId(`gallery-pan-${index}`)
       .enabled(swipeEnabled)
       .minDistance(10)
       .maxPointers(1)
@@ -803,6 +826,7 @@ const ResizableImage = React.memo(
     const interruptedScroll = useSharedValue(false);
 
     const tapGesture = Gesture.Tap()
+      .withTestId(`gallery-tap-${index}`)
       .enabled(!!onTap && !isEndPage)
       .numberOfTaps(1)
       .maxDistance(10)
@@ -822,6 +846,7 @@ const ResizableImage = React.memo(
       });
 
     const doubleTapGesture = Gesture.Tap()
+      .withTestId(`gallery-double-tap-${index}`)
       .enabled(doubleTapEnabled && !isEndPage)
       .numberOfTaps(2)
       .maxDelay(doubleTapInterval)
@@ -914,9 +939,6 @@ const ResizableImage = React.memo(
       };
     });
 
-    const overlay =
-      renderOverlay && !isEndPage ? renderOverlay({ item, index }) : null;
-
     return (
       <Animated.View
         style={[
@@ -936,16 +958,25 @@ const ResizableImage = React.memo(
         >
           <View style={{ width, height }}>
             <Animated.View style={[{ width, height }, animatedStyle]}>
-              {isEndPage
-                ? (renderEndPage?.({ index, width, height }) ?? null)
-                : renderItem(itemProps)}
+              {isEndPage ? (
+                renderEndPage ? (
+                  <EndPageHost
+                    renderEndPage={renderEndPage}
+                    info={{ index, width, height }}
+                  />
+                ) : null
+              ) : (
+                renderItem(itemProps)
+              )}
             </Animated.View>
           </View>
         </GestureDetector>
-        {overlay ? (
-          // Outside the gesture detector: the empty space lets the touches
-          // through to the page, a touchable of the overlay keeps its own
-          <View style={styles.overlay}>{overlay}</View>
+        {renderOverlay && !isEndPage ? (
+          // Outside the gesture detector, so out of the zoom: its empty space
+          // lets the touches through to the page, its views keep theirs
+          <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+            <OverlayHost renderOverlay={renderOverlay} info={{ item, index }} />
+          </View>
         ) : null}
       </Animated.View>
     );
@@ -1030,7 +1061,9 @@ const GalleryComponent = <T extends any>(
   const windowDimensions = useWindowDimensions();
   const dimensions = containerDimensions || windowDimensions;
 
-  const pageCount = (data?.length ?? 0) + (renderEndPage ? 1 : 0);
+  const itemCount = data?.length ?? 0;
+  const hasEndPage = !!renderEndPage;
+  const pageCount = itemCount + (hasEndPage ? 1 : 0);
 
   const isLoop = loop && pageCount > 1;
 
@@ -1090,22 +1123,37 @@ const GalleryComponent = <T extends any>(
     },
   }));
 
+  // The item count when the shown page was set: the end page stays shown when
+  // items are added or removed, and an index past the last page is clamped
+  const lastItemCount = useRef(itemCount);
   useEffect(() => {
-    if (index >= pageCount) {
-      const newIndex = pageCount - 1;
-      setIndex(newIndex);
-      currentIndex.value = newIndex;
-      translateX.value = newIndex * -(dimensions.width + emptySpaceWidth);
+    const previousItemCount = lastItemCount.current;
+    lastItemCount.current = itemCount;
+    // The UI thread may have moved it already, before telling the JS thread
+    const shownIndex = currentIndex.value;
+    const wasEndPageShown = shownIndex === previousItemCount;
+    const newIndex = Math.max(
+      0,
+      Math.min(
+        hasEndPage && wasEndPageShown ? itemCount : shownIndex,
+        pageCount - 1
+      )
+    );
+    if (newIndex === shownIndex) {
+      return;
     }
+    setIndex(newIndex);
+    currentIndex.value = newIndex;
+    translateX.value = newIndex * -(dimensions.width + emptySpaceWidth);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageCount, dimensions.width]);
+  }, [itemCount, hasEndPage]);
 
   return (
     <GestureHandlerRootView style={[styles.container, style]}>
       <Animated.View style={[styles.rowContainer, animatedStyle]}>
         {Array.from({ length: pageCount }, (_, i) => {
           const isFirst = i === 0;
-          const isEndPage = i === data.length;
+          const isEndPage = i === itemCount;
           const item: any = isEndPage ? undefined : data[i];
 
           const outOfLoopRenderRange =
@@ -1139,9 +1187,11 @@ const GalleryComponent = <T extends any>(
                 isLast: i === pageCount - 1,
                 length: pageCount,
                 renderItem,
-                renderOverlay,
+                // Each page gets only its own render function, so that a new
+                // one does not render every page again
+                renderOverlay: isEndPage ? undefined : renderOverlay,
                 isEndPage,
-                renderEndPage,
+                renderEndPage: isEndPage ? renderEndPage : undefined,
                 emptySpaceWidth,
                 doubleTapScale,
                 doubleTapInterval,
@@ -1176,14 +1226,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: 'black' },
   rowContainer: { flex: 1 },
   itemContainer: { position: 'absolute' },
-  overlay: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    pointerEvents: 'box-none',
-  },
 });
 
 export default Gallery;

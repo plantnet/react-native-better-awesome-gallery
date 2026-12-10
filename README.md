@@ -71,15 +71,19 @@ return (
 `renderOverlay` draws a component above each item, in the page but outside the
 zoomed image: it follows the swipe between pages, not the zoom, the pan nor the
 swipe to close of the image. Its wrapper fills the page with
-`pointerEvents: 'box-none'`, so the empty space lets the gestures through to the
-image. A touchable of the overlay keeps its own touches: keep it small, a swipe
-starting on it does not page.
+`pointerEvents="box-none"`, so the empty space lets the gestures through to the
+image.
+
+Every view the overlay draws keeps the touches that start on it, not only its
+touchables: a swipe, a pinch or a tap starting on it does not reach the image.
+Keep the overlay small, give its passive content `pointerEvents="none"` and a
+container that covers the page `pointerEvents="box-none"`.
 
 ```tsx
 <Gallery
   data={images}
   renderOverlay={({ item, index }) => (
-    <View style={{ position: 'absolute', top: 16, left: 16 }}>
+    <View pointerEvents="none" style={{ position: 'absolute', top: 16, left: 16 }}>
       <Text>{index + 1}</Text>
     </View>
   )}
@@ -90,21 +94,38 @@ starting on it does not page.
 
 `renderEndPage` adds a page after the last item, swiped to like an image. Its
 content is never zoomed: only the swipes between pages and the swipe to close
-act on it, so its touchables don't fire `onTap`, `onDoubleTap` nor
-`onLongPress`.
+act on it, and `onTap`, `onDoubleTap` and `onLongPress` never fire on it.
+
+- Its content is inside the pan that pages: content that pans on its own (a map,
+  a scroll view) competes with it. Prefer static content and a button.
+- For its buttons, use the touchables of `react-native-gesture-handler`: a swipe
+  that starts on a React Native touchable can also fire its press on iOS.
 
 The end page has the index `data.length`: `onIndexChange` reports it,
 `initialIndex` and `ref.setIndex` accept it, and with `loop` it sits between the
-last item and the first one. `renderOverlay` is not called for it. Removing the
-end page while it is shown moves the gallery to the last item.
+last item and the first one. `renderOverlay` is not called for it. It stays
+shown when items are added or removed, and removing the end page while it is
+shown moves the gallery to the last item. Compare the index with `data.length`
+when rendering, rather than keeping whether the end page is shown in a state.
 
 ```tsx
+const [index, setIndex] = useState(0);
+const isEndPage = index === images.length;
+
 <Gallery
   data={images}
-  onIndexChange={(index) => setIsEndPage(index === images.length)}
-  renderEndPage={({ width, height }) => <Map style={{ width, height }} />}
+  onIndexChange={setIndex}
+  renderEndPage={({ width, height }) => (
+    <View style={{ width, height, alignItems: 'center', justifyContent: 'center' }}>
+      <Text>You have seen all the photos</Text>
+    </View>
+  )}
 />
 ```
+
+`renderItem`, `renderOverlay` and `renderEndPage` are render functions, called
+for every page they draw: don't call hooks in them, render a component of yours
+instead.
 
 ## Props
 
@@ -129,7 +150,7 @@ end page while it is shown moves the gallery to the last item.
 | hideAdjacentImagesOnScaledImage? | Hides next and previous images when scale > 1                                                                                                                                   | `boolean`                                                                                        | `false`                                                                |
 | disableVerticalSwipe?            | Disables vertical swipe when scale == 1                                                                                                                                         | `boolean`                                                                                        | `false`                                                                |
 | disableSwipeUp?                  | Disables swipe up when scale == 1                                                                                                                                               | `boolean`                                                                                        | `false`                                                                |
-| loop?                            | Allows user to swipe infinitely. Works when `data.length > 1`                                                                                                                   | `boolean`                                                                                        | `false`                                                                |
+| loop?                            | Allows user to swipe infinitely. Works with 2 pages or more, the end page included                                                                                                                   | `boolean`                                                                                        | `false`                                                                |
 | onScaleChange?                   | Is called when scale is changed                                                                                                                                                 | `(scale: number) => void`                                                                        | `undefined`                                                            |
 | onScaleChangeRange?              | Shows range of scale in which `onScaleChange` is called                                                                                                                         | `{start: number, end: number}`                                                                   | `undefined`                                                            |
 | containerDimensions?             | Dimensions object for the View that wraps gallery.                                                                                                                              | `{width: number, height: number}`                                                                | value returned from `useWindowDimensions()` hook.                      |

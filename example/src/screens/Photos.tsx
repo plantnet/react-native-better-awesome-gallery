@@ -29,6 +29,7 @@ import Animated, {
   FadeOutUp,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable } from 'react-native-gesture-handler';
 
 const renderItem = ({
   item,
@@ -49,7 +50,11 @@ const renderItem = ({
 
 // Stays in the corner while the image is zoomed or panned
 const renderOverlay = ({ index }: RenderOverlayInfo<{ uri: string }>) => (
-  <View style={styles.badge} testID={`photos_overlay_${index}`}>
+  <View
+    pointerEvents="none"
+    style={styles.badge}
+    testID={`photos_overlay_${index}`}
+  >
     <Text style={styles.badgeText}>#{index + 1}</Text>
   </View>
 );
@@ -90,14 +95,18 @@ export const Photos = () => {
   const renderEndPage = ({ width }: RenderEndPageInfo) => (
     <View style={[styles.endPage, { width }]} testID="photos_end_page">
       <Text style={styles.endPageText}>You have seen all the photos</Text>
-      <TouchableOpacity
+      {/* A gesture handler touchable: a swipe starting on it pages, not presses */}
+      <Pressable
         testID="photos_end_page_restart"
-        onPress={() => gallery.current?.setIndex(0, true)}
+        onPress={() => gallery.current?.setIndex(0)}
       >
         <Text style={styles.buttonText}>Back to the first one</Text>
-      </TouchableOpacity>
+      </Pressable>
     </View>
   );
+
+  // The end page is never tapped: the toolbars stay there
+  const isInfoVisible = infoVisible || isEndPage;
 
   const onTap = () => {
     StatusBar.setHidden(infoVisible, 'slide');
@@ -106,7 +115,7 @@ export const Photos = () => {
 
   return (
     <View style={styles.container} testID="photos_screen">
-      {infoVisible && (
+      {isInfoVisible && (
         <Animated.View
           entering={mounted ? FadeInUp.duration(250) : undefined}
           exiting={FadeOutUp.duration(250)}
@@ -147,7 +156,7 @@ export const Photos = () => {
           }
         }}
       />
-      {infoVisible && (
+      {isInfoVisible && (
         <Animated.View
           entering={mounted ? FadeInDown.duration(250) : undefined}
           exiting={FadeOutDown.duration(250)}
