@@ -157,6 +157,8 @@ type Props<T> = EventsCallbacks & {
   /** The extra page after the items: rendered by renderEndPage, never zoomed */
   isEndPage: boolean;
   renderEndPage?: RenderEndPage;
+  /** On the end page, the width of the leading edge where the pan can start */
+  endPageSwipeEdgeWidth?: number;
   width: number;
   height: number;
   length: number;
@@ -201,6 +203,7 @@ const ResizableImage = React.memo(
     renderOverlay,
     isEndPage,
     renderEndPage,
+    endPageSwipeEdgeWidth,
     width,
     height,
     onSwipeToClose,
@@ -585,243 +588,260 @@ const ResizableImage = React.memo(
       }
     );
 
-    const panGesture = Gesture.Pan()
-      .withTestId(`gallery-pan-${index}`)
-      .enabled(swipeEnabled)
-      .minDistance(10)
-      .maxPointers(1)
-      .onBegin(() => {
-        'worklet';
-        if (!isActive.value) return;
-        const newWidth = scale.value * layout.x.value;
-        const newHeight = scale.value * layout.y.value;
-        if (
-          isMoving.x.value &&
-          offset.x.value < (newWidth - width) / 2 - translation.x.value &&
-          offset.x.value > -(newWidth - width) / 2 - translation.x.value
-        ) {
-          cancelAnimation(offset.x);
-        }
-
-        if (
-          isMoving.y.value &&
-          offset.y.value < (newHeight - height) / 2 - translation.y.value &&
-          offset.y.value > -(newHeight - height) / 2 - translation.y.value
-        ) {
-          cancelAnimation(offset.y);
-        }
-      })
-      .onStart(({ velocityY, velocityX }) => {
-        'worklet';
-        if (!isActive.value) return;
-
-        if (onPanStart) {
-          runOnJS(onPanStart)();
-        }
-
-        onStart();
-        isVertical.value = Math.abs(velocityY) > Math.abs(velocityX);
-        initialTranslateX.value = translateX.value;
-      })
-      .onUpdate(({ translationX, translationY, velocityY }) => {
-        'worklet';
-        if (!isActive.value) return;
-        if (disableVerticalSwipe && scale.value === 1 && isVertical.value)
-          return;
-
-        const x = getEdgeX();
-
-        if (!isVertical.value || scale.value > 1) {
-          const clampedX = clamp(
-            translationX,
-            x[0] - offset.x.value,
-            x[1] - offset.x.value
-          );
-
-          const transX = rtl
-            ? initialTranslateX.value - translationX + clampedX
-            : initialTranslateX.value + translationX - clampedX;
+    // The page and its overlay each get one: a swipe starting on the overlay
+    // pages too, while its touchables keep their taps
+    const createPanGesture = () =>
+      Gesture.Pan()
+        .enabled(swipeEnabled)
+        .minDistance(10)
+        .maxPointers(1)
+        .onBegin(() => {
+          'worklet';
+          if (!isActive.value) return;
+          const newWidth = scale.value * layout.x.value;
+          const newHeight = scale.value * layout.y.value;
+          if (
+            isMoving.x.value &&
+            offset.x.value < (newWidth - width) / 2 - translation.x.value &&
+            offset.x.value > -(newWidth - width) / 2 - translation.x.value
+          ) {
+            cancelAnimation(offset.x);
+          }
 
           if (
-            hideAdjacentImagesOnScaledImage &&
-            disableTransitionOnScaledImage
+            isMoving.y.value &&
+            offset.y.value < (newHeight - height) / 2 - translation.y.value &&
+            offset.y.value > -(newHeight - height) / 2 - translation.y.value
           ) {
-            const disabledTransition =
-              disableTransitionOnScaledImage && scale.value > 1;
+            cancelAnimation(offset.y);
+          }
+        })
+        .onStart(({ velocityY, velocityX }) => {
+          'worklet';
+          if (!isActive.value) return;
 
-            const moveX = withRubberBandClamp(
-              transX,
-              0.55,
-              width,
-              disabledTransition
-                ? [getPosition(index), getPosition(index + 1)]
-                : [getPosition(length - 1), 0]
+          if (onPanStart) {
+            runOnJS(onPanStart)();
+          }
+
+          onStart();
+          isVertical.value = Math.abs(velocityY) > Math.abs(velocityX);
+          initialTranslateX.value = translateX.value;
+        })
+        .onUpdate(({ translationX, translationY, velocityY }) => {
+          'worklet';
+          if (!isActive.value) return;
+          if (disableVerticalSwipe && scale.value === 1 && isVertical.value)
+            return;
+
+          const x = getEdgeX();
+
+          if (!isVertical.value || scale.value > 1) {
+            const clampedX = clamp(
+              translationX,
+              x[0] - offset.x.value,
+              x[1] - offset.x.value
             );
 
-            if (!disabledTransition) {
-              translateX.value = moveX;
-            }
-            if (disabledTransition) {
-              translation.x.value = rtl
-                ? clampedX - moveX + translateX.value
-                : clampedX + moveX - translateX.value;
-            } else {
-              translation.x.value = clampedX;
-            }
-          } else {
-            if (loop) {
-              translateX.value = transX;
-            } else {
-              translateX.value = withRubberBandClamp(
+            const transX = rtl
+              ? initialTranslateX.value - translationX + clampedX
+              : initialTranslateX.value + translationX - clampedX;
+
+            if (
+              hideAdjacentImagesOnScaledImage &&
+              disableTransitionOnScaledImage
+            ) {
+              const disabledTransition =
+                disableTransitionOnScaledImage && scale.value > 1;
+
+              const moveX = withRubberBandClamp(
                 transX,
                 0.55,
                 width,
-                disableTransitionOnScaledImage && scale.value > 1
+                disabledTransition
                   ? [getPosition(index), getPosition(index + 1)]
                   : [getPosition(length - 1), 0]
               );
+
+              if (!disabledTransition) {
+                translateX.value = moveX;
+              }
+              if (disabledTransition) {
+                translation.x.value = rtl
+                  ? clampedX - moveX + translateX.value
+                  : clampedX + moveX - translateX.value;
+              } else {
+                translation.x.value = clampedX;
+              }
+            } else {
+              if (loop) {
+                translateX.value = transX;
+              } else {
+                translateX.value = withRubberBandClamp(
+                  transX,
+                  0.55,
+                  width,
+                  disableTransitionOnScaledImage && scale.value > 1
+                    ? [getPosition(index), getPosition(index + 1)]
+                    : [getPosition(length - 1), 0]
+                );
+              }
+              translation.x.value = clampedX;
             }
-            translation.x.value = clampedX;
-          }
-        }
-
-        const newHeight = scale.value * layout.y.value;
-
-        const edgeY = getEdgeY();
-
-        if (newHeight > height) {
-          translation.y.value = withRubberBandClamp(
-            translationY,
-            0.55,
-            newHeight,
-            [edgeY[0] - offset.y.value, edgeY[1] - offset.y.value]
-          );
-        } else if (
-          !(scale.value === 1 && translateX.value !== getPosition()) &&
-          (!disableSwipeUp || translationY >= 0)
-        ) {
-          translation.y.value = translationY;
-        }
-
-        if (isVertical.value && newHeight <= height) {
-          const destY = translationY + velocityY * 0.2;
-          shouldClose.value = disableSwipeUp
-            ? destY > 220
-            : Math.abs(destY) > 220;
-        }
-      })
-      .onEnd(({ velocityX, velocityY }) => {
-        'worklet';
-        if (!isActive.value) return;
-
-        const newHeight = scale.value * layout.y.value;
-
-        const edgeX = getEdgeX();
-
-        if (
-          Math.abs(translateX.value - getPosition()) >= 0 &&
-          edgeX.some((x) => x === translation.x.value + offset.x.value)
-        ) {
-          let snapPoints = [index - 1, index, index + 1]
-            .filter((_, y) => {
-              if (loop) return true;
-
-              if (y === 0) {
-                return !isFirst;
-              }
-              if (y === 2) {
-                return !isLast;
-              }
-              return true;
-            })
-            .map((i) => getPosition(i));
-
-          if (disableTransitionOnScaledImage && scale.value > 1) {
-            snapPoints = [getPosition(index)];
           }
 
-          let snapTo = snapPoint(
-            translateX.value,
-            rtl ? -velocityX : velocityX,
-            snapPoints
-          );
+          const newHeight = scale.value * layout.y.value;
 
-          const nextIndex = getIndexFromPosition(snapTo);
+          const edgeY = getEdgeY();
 
-          if (currentIndex.value !== nextIndex) {
-            if (loop) {
-              if (nextIndex === length) {
-                currentIndex.value = 0;
-                translateX.value = translateX.value - getPosition(length);
-                snapTo = 0;
-              } else if (nextIndex === -1) {
-                currentIndex.value = length - 1;
-                translateX.value = translateX.value + getPosition(length);
-                snapTo = getPosition(length - 1);
+          if (newHeight > height) {
+            translation.y.value = withRubberBandClamp(
+              translationY,
+              0.55,
+              newHeight,
+              [edgeY[0] - offset.y.value, edgeY[1] - offset.y.value]
+            );
+          } else if (
+            !(scale.value === 1 && translateX.value !== getPosition()) &&
+            (!disableSwipeUp || translationY >= 0)
+          ) {
+            translation.y.value = translationY;
+          }
+
+          if (isVertical.value && newHeight <= height) {
+            const destY = translationY + velocityY * 0.2;
+            shouldClose.value = disableSwipeUp
+              ? destY > 220
+              : Math.abs(destY) > 220;
+          }
+        })
+        .onEnd(({ velocityX, velocityY }) => {
+          'worklet';
+          if (!isActive.value) return;
+
+          const newHeight = scale.value * layout.y.value;
+
+          const edgeX = getEdgeX();
+
+          if (
+            Math.abs(translateX.value - getPosition()) >= 0 &&
+            edgeX.some((x) => x === translation.x.value + offset.x.value)
+          ) {
+            let snapPoints = [index - 1, index, index + 1]
+              .filter((_, y) => {
+                if (loop) return true;
+
+                if (y === 0) {
+                  return !isFirst;
+                }
+                if (y === 2) {
+                  return !isLast;
+                }
+                return true;
+              })
+              .map((i) => getPosition(i));
+
+            if (disableTransitionOnScaledImage && scale.value > 1) {
+              snapPoints = [getPosition(index)];
+            }
+
+            let snapTo = snapPoint(
+              translateX.value,
+              rtl ? -velocityX : velocityX,
+              snapPoints
+            );
+
+            const nextIndex = getIndexFromPosition(snapTo);
+
+            if (currentIndex.value !== nextIndex) {
+              if (loop) {
+                if (nextIndex === length) {
+                  currentIndex.value = 0;
+                  translateX.value = translateX.value - getPosition(length);
+                  snapTo = 0;
+                } else if (nextIndex === -1) {
+                  currentIndex.value = length - 1;
+                  translateX.value = translateX.value + getPosition(length);
+                  snapTo = getPosition(length - 1);
+                } else {
+                  currentIndex.value = nextIndex;
+                }
               } else {
                 currentIndex.value = nextIndex;
               }
-            } else {
-              currentIndex.value = nextIndex;
             }
+
+            translateX.value = withSpring(snapTo, springConfig);
+          } else {
+            const newWidth = scale.value * layout.x.value;
+
+            isMoving.x.value = 1;
+            offset.x.value = withDecaySpring(
+              {
+                velocity: velocityX,
+                clamp: [
+                  -(newWidth - width) / 2 - translation.x.value,
+                  (newWidth - width) / 2 - translation.x.value,
+                ],
+              },
+              () => {
+                'worklet';
+                isMoving.x.value = 0;
+              }
+            );
           }
 
-          translateX.value = withSpring(snapTo, springConfig);
-        } else {
-          const newWidth = scale.value * layout.x.value;
-
-          isMoving.x.value = 1;
-          offset.x.value = withDecaySpring(
-            {
-              velocity: velocityX,
-              clamp: [
-                -(newWidth - width) / 2 - translation.x.value,
-                (newWidth - width) / 2 - translation.x.value,
-              ],
-            },
-            () => {
-              'worklet';
-              isMoving.x.value = 0;
-            }
-          );
-        }
-
-        if (onSwipeToClose && shouldClose.value) {
-          offset.y.value = withDecay({
-            velocity: velocityY,
-          });
-          runOnJS(onSwipeToClose)();
-          return;
-        }
-
-        shouldClose.value = false;
-
-        if (newHeight > height) {
-          isMoving.y.value = 1;
-          offset.y.value = withDecaySpring(
-            {
+          if (onSwipeToClose && shouldClose.value) {
+            offset.y.value = withDecay({
               velocity: velocityY,
-              clamp: [
-                -(newHeight - height) / 2 - translation.y.value,
-                (newHeight - height) / 2 - translation.y.value,
-              ],
-            },
-            () => {
-              'worklet';
-              isMoving.y.value = 0;
-            }
-          );
-        } else {
-          const diffY =
-            translation.y.value + offset.y.value - (newHeight - height) / 2;
-
-          if (newHeight <= height && diffY !== height - diffY - newHeight) {
-            const moveTo = diffY - (height - newHeight) / 2;
-
-            translation.y.value = withTiming(translation.y.value - moveTo);
+            });
+            runOnJS(onSwipeToClose)();
+            return;
           }
-        }
-      });
+
+          shouldClose.value = false;
+
+          if (newHeight > height) {
+            isMoving.y.value = 1;
+            offset.y.value = withDecaySpring(
+              {
+                velocity: velocityY,
+                clamp: [
+                  -(newHeight - height) / 2 - translation.y.value,
+                  (newHeight - height) / 2 - translation.y.value,
+                ],
+              },
+              () => {
+                'worklet';
+                isMoving.y.value = 0;
+              }
+            );
+          } else {
+            const diffY =
+              translation.y.value + offset.y.value - (newHeight - height) / 2;
+
+            if (newHeight <= height && diffY !== height - diffY - newHeight) {
+              const moveTo = diffY - (height - newHeight) / 2;
+
+              translation.y.value = withTiming(translation.y.value - moveTo);
+            }
+          }
+        });
+
+    const panGesture = createPanGesture().withTestId(`gallery-pan-${index}`);
+    const overlayPanGesture = createPanGesture().withTestId(
+      `gallery-overlay-pan-${index}`
+    );
+
+    // An end page whose content pans on its own (a map) leaves it the touches,
+    // but those starting on its leading edge, which swipe between pages
+    if (isEndPage && endPageSwipeEdgeWidth) {
+      panGesture.hitSlop(
+        rtl
+          ? { right: 0, width: endPageSwipeEdgeWidth }
+          : { left: 0, width: endPageSwipeEdgeWidth }
+      );
+    }
 
     const interruptedScroll = useSharedValue(false);
 
@@ -972,11 +992,17 @@ const ResizableImage = React.memo(
           </View>
         </GestureDetector>
         {renderOverlay && !isEndPage ? (
-          // Outside the gesture detector, so out of the zoom: its empty space
-          // lets the touches through to the page, its views keep theirs
-          <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-            <OverlayHost renderOverlay={renderOverlay} info={{ item, index }} />
-          </View>
+          // Out of the zoom and of the taps of the image, so that its
+          // touchables keep theirs, but with the pan of the page: a swipe
+          // starting on it pages. Its empty space lets the touches through
+          <GestureDetector gesture={overlayPanGesture}>
+            <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+              <OverlayHost
+                renderOverlay={renderOverlay}
+                info={{ item, index }}
+              />
+            </View>
+          </GestureDetector>
         ) : null}
       </Animated.View>
     );
@@ -997,7 +1023,8 @@ type GalleryProps<T> = EventsCallbacks & {
   renderItem?: RenderItem<T>;
   /**
    * Drawn above each item, in the page but not in the image: it follows the
-   * swipe between pages, not the zoom nor the pan of the image
+   * swipe between pages, not the zoom nor the pan of the image. It is in the
+   * gestures of the page: use gesture handler touchables in it
    */
   renderOverlay?: RenderOverlay<T>;
   /**
@@ -1006,6 +1033,11 @@ type GalleryProps<T> = EventsCallbacks & {
    * swipe to close act on it, the taps are left to its content
    */
   renderEndPage?: RenderEndPage;
+  /**
+   * On the end page, the pan between pages starts only within this width from
+   * its leading edge: the rest of the touches go to its content (a map)
+   */
+  endPageSwipeEdgeWidth?: number;
   keyExtractor?: (item: T, index: number) => string | number;
   initialIndex?: number;
   onIndexChange?: (index: number) => void;
@@ -1034,6 +1066,7 @@ const GalleryComponent = <T extends any>(
     renderItem = defaultRenderImage,
     renderOverlay,
     renderEndPage,
+    endPageSwipeEdgeWidth,
     initialIndex = 0,
     numToRender = 5,
     emptySpaceWidth = SPACE_BETWEEN_IMAGES,
@@ -1192,6 +1225,9 @@ const GalleryComponent = <T extends any>(
                 renderOverlay: isEndPage ? undefined : renderOverlay,
                 isEndPage,
                 renderEndPage: isEndPage ? renderEndPage : undefined,
+                endPageSwipeEdgeWidth: isEndPage
+                  ? endPageSwipeEdgeWidth
+                  : undefined,
                 emptySpaceWidth,
                 doubleTapScale,
                 doubleTapInterval,

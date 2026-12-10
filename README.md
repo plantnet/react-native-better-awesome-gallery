@@ -71,13 +71,13 @@ return (
 `renderOverlay` draws a component above each item, in the page but outside the
 zoomed image: it follows the swipe between pages, not the zoom, the pan nor the
 swipe to close of the image. Its wrapper fills the page with
-`pointerEvents="box-none"`, so the empty space lets the gestures through to the
-image.
+`pointerEvents="box-none"`.
 
-Every view the overlay draws keeps the touches that start on it, not only its
-touchables: a swipe, a pinch or a tap starting on it does not reach the image.
-Keep the overlay small, give its passive content `pointerEvents="none"` and a
-container that covers the page `pointerEvents="box-none"`.
+A swipe starting on the overlay pages and swipes to close like one starting on
+the image, but the taps, double taps, long presses and pinches of the image
+never see its touches: its touchables keep their taps. For its buttons, use the
+touchables of `react-native-gesture-handler`: the swipe cancels their press,
+while a React Native touchable can fire its press after a swipe on iOS.
 
 ```tsx
 <Gallery
@@ -97,7 +97,12 @@ content is never zoomed: only the swipes between pages and the swipe to close
 act on it, and `onTap`, `onDoubleTap` and `onLongPress` never fire on it.
 
 - Its content is inside the pan that pages: content that pans on its own (a map,
-  a scroll view) competes with it. Prefer static content and a button.
+  a scroll view) competes with it. Give it `endPageSwipeEdgeWidth`: the pan then
+  starts only on that width at the leading edge of the end page, and the rest
+  of its touches go to its content. With `loop`, the swipe from the end page to
+  the first item must start there too. Keep it wider than the back gesture zone
+  of Android (about 24 dp) and give the edge a button too, calling
+  `ref.setIndex`.
 - For its buttons, use the touchables of `react-native-gesture-handler`: a swipe
   that starts on a React Native touchable can also fire its press on iOS.
 
@@ -135,6 +140,7 @@ instead.
 | renderItem?                      | Callback func which can be used to render custom image component, e.g `FastImage`. NOTE: You have to call `setImageDimensions({width, height})` parameter after image is loaded | `(renderItemInfo: {item: T, index: number, setImageDimensions: Function}) => React.ReactElement` | `undefined`                                                            |
 | renderOverlay?                   | Renders a component above each item, which ignores its zoom and pan. See [Overlay above each image](#overlay-above-each-image)                                                 | `(overlayInfo: {item: T, index: number}) => ReactElement \| null` | `undefined` |
 | renderEndPage?                   | Renders an extra page after the last item, at index `data.length`. See [End page](#end-page)                                                                                    | `(endPageInfo: {index: number, width: number, height: number}) => ReactElement \| null` | `undefined` |
+| endPageSwipeEdgeWidth?           | On the end page, the pan between pages starts only within this width from its leading edge, leaving the rest of the touches to its content. See [End page](#end-page)                | `number`                                                                                         | `undefined` (the whole page)                                           |
 | keyExtractor?                    | Callback func which provides unique keys for items                                                                                                                              | `(item: T, index: number) => string or number`                                                   | Takes `id` or `key` or `_id` from `Item`, otherwise puts `Item` as key |
 | initialIndex?                    | The initial image index                                                                                                                                                         | `number`                                                                                         | `0`                                                                    |
 | onIndexChange?                   | Is called when index of active item is changed                                                                                                                                  | `(newIndex: number) => void`                                                                     | `undefined`                                                            |

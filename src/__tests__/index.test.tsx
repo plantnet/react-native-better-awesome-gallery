@@ -263,6 +263,31 @@ describe('Gallery renderOverlay', () => {
     // Its own wrapper lets the touches through to the page
     const overlayWrapper = screen.getByTestId('overlay-0').parent!;
     expect(overlayWrapper.props.pointerEvents).toBe('box-none');
+    // Out of the taps of the page, so that its touchables keep theirs
+    expect(within(zoomedView.parent!).queryByTestId('overlay-0')).toBeNull();
+  });
+
+  it('pages with a swipe starting on the overlay', async () => {
+    const onIndexChange = jest.fn();
+    await render(
+      <Gallery
+        data={makeData(3)}
+        containerDimensions={{ width: 300, height: 600 }}
+        onIndexChange={onIndexChange}
+        renderItem={renderTextItem}
+        renderOverlay={renderTextOverlay}
+      />
+    );
+    await act(() => {
+      fireGestureHandler(getByGestureTestId('gallery-overlay-pan-0'), [
+        { state: State.BEGAN, translationX: 0, velocityX: 0 },
+        { state: State.ACTIVE, translationX: -25 },
+        { translationX: -125 },
+        { translationX: -250, velocityX: -1000 },
+        { state: State.END, translationX: -250, velocityX: -1000 },
+      ]);
+    });
+    await waitFor(() => expect(onIndexChange).toHaveBeenLastCalledWith(1));
   });
 
   it('can stop drawing an overlay which calls hooks', async () => {
@@ -582,5 +607,46 @@ describe('Gallery gestures with an end page', () => {
     // The items keep theirs
     expect(getByGestureTestId('gallery-pinch-0').config.enabled).toBe(true);
     expect(getByGestureTestId('gallery-tap-0').config.enabled).toBe(true);
+  });
+
+  it('pans from the whole end page by default', async () => {
+    await renderGallery({ initialIndex: 3 });
+    expect(getByGestureTestId('gallery-pan-3').config.hitSlop).toBeUndefined();
+  });
+
+  it('pans from the leading edge of the end page only with endPageSwipeEdgeWidth', async () => {
+    await render(
+      <Gallery
+        data={makeData(1)}
+        initialIndex={1}
+        containerDimensions={dimensions}
+        endPageSwipeEdgeWidth={40}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    expect(getByGestureTestId('gallery-pan-1').config.hitSlop).toEqual({
+      left: 0,
+      width: 40,
+    });
+    // The items pan from anywhere
+    expect(getByGestureTestId('gallery-pan-0').config.hitSlop).toBeUndefined();
+  });
+
+  it('swipes back from the leading edge of the end page', async () => {
+    const onIndexChange = jest.fn();
+    await render(
+      <Gallery
+        data={makeData(3)}
+        initialIndex={3}
+        containerDimensions={dimensions}
+        onIndexChange={onIndexChange}
+        endPageSwipeEdgeWidth={40}
+        renderItem={renderTextItem}
+        renderEndPage={renderTextEndPage}
+      />
+    );
+    await swipe('gallery-pan-3', 250);
+    await waitFor(() => expect(onIndexChange).toHaveBeenLastCalledWith(2));
   });
 });
