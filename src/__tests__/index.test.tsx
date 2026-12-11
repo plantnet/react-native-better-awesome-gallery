@@ -412,6 +412,36 @@ describe('Gallery renderOverlay', () => {
     await waitFor(() => expect(verticalPosition.value).toBeLessThan(-100));
   });
 
+  it('brings a raised item back on a pull down, without closing', async () => {
+    jest.useFakeTimers();
+    try {
+      const onSwipeToClose = jest.fn();
+      const onSwipeUp = jest.fn();
+      const onSwipeUpEnd = jest.fn();
+      await render(
+        <Gallery
+          data={makeData(3)}
+          containerDimensions={{ width: 300, height: 600 }}
+          renderItem={renderTextItem}
+          renderOverlay={renderTextOverlay}
+          onSwipeToClose={onSwipeToClose}
+          onSwipeUp={onSwipeUp}
+          onSwipeUpEnd={onSwipeUpEnd}
+          swipeUpOffset={250}
+        />
+      );
+      await act(() => swipeVertically(-300));
+      await act(() => jest.advanceTimersByTime(2000));
+      expect(onSwipeUp).toHaveBeenCalledWith(0);
+      await act(() => swipeVertically(300));
+      await act(() => jest.advanceTimersByTime(2000));
+      expect(onSwipeUpEnd).toHaveBeenCalledWith(0);
+      expect(onSwipeToClose).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('goes by the direction which crossed the threshold', async () => {
     const onSwipeToClose = jest.fn();
     const onSwipeUp = jest.fn();

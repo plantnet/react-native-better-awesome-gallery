@@ -110,6 +110,8 @@ type EventsCallbacks = {
   // page swiped: the item glides up, half out of view at most, and stays there
   // until the gallery is reset
   onSwipeUp?: (index: number) => void;
+  // An item left swiped up is back at its place after a pan, with its index
+  onSwipeUpEnd?: (index: number) => void;
   onTap?: () => void;
   onDoubleTap?: (toScale: number) => void;
   onLongPress?: () => void;
@@ -214,6 +216,7 @@ const ResizableImage = React.memo(
     height,
     onSwipeToClose,
     onSwipeUp,
+    onSwipeUpEnd,
     onTap,
     onDoubleTap,
     onLongPress,
@@ -580,6 +583,8 @@ const ResizableImage = React.memo(
     const shouldClose = useSharedValue(false);
     // The direction of the swipe which set shouldClose, from the same sample
     const isSwipingUp = useSharedValue(false);
+    // The pan started on an item left swiped up: pulled down, it goes back
+    const isStartedRaised = useSharedValue(false);
     const isMoving = useVector(0);
 
     useAnimatedReaction(
@@ -649,6 +654,7 @@ const ResizableImage = React.memo(
 
           onStart();
           isVertical.value = Math.abs(velocityY) > Math.abs(velocityX);
+          isStartedRaised.value = scale.value === 1 && offset.y.value < -1;
           // onStart stops the paging spring short of the page: a vertical pan
           // lets it end, so that the item follows the finger
           if (isVertical.value && scale.value === 1) {
@@ -739,9 +745,10 @@ const ResizableImage = React.memo(
 
           if (isVertical.value && newHeight <= height) {
             const destY = translationY + velocityY * 0.2;
-            shouldClose.value = disableSwipeUp
-              ? destY > 220
-              : Math.abs(destY) > 220;
+            shouldClose.value =
+              // A raised item pulled down goes back to its place
+              !(isStartedRaised.value && destY > 0) &&
+              (disableSwipeUp ? destY > 220 : Math.abs(destY) > 220);
             isSwipingUp.value = destY < 0;
           }
         })
@@ -755,7 +762,7 @@ const ResizableImage = React.memo(
             shouldClose.value = false;
             // A diagonal swipe out stays on its page
             translateX.value = withSpring(getPosition(), springConfig);
-            if (isSwipingUp.value && onSwipeUp) {
+            if (isSwipingUp.value && onSwipeUp && scale.value === 1) {
               // The gallery stays, under what onSwipeUp opens: the item glides
               // on and stops half out of view at most, so that the view is
               // never left empty while the next screen comes
@@ -875,7 +882,16 @@ const ResizableImage = React.memo(
             if (newHeight <= height && diffY !== height - diffY - newHeight) {
               const moveTo = diffY - (height - newHeight) / 2;
 
-              translation.y.value = withTiming(translation.y.value - moveTo);
+              translation.y.value = withTiming(
+                translation.y.value - moveTo,
+                undefined,
+                (isFinished) => {
+                  'worklet';
+                  if (isFinished && isStartedRaised.value && onSwipeUpEnd) {
+                    runOnJS(onSwipeUpEnd)(index);
+                  }
+                }
+              );
             }
           }
         });
