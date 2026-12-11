@@ -106,9 +106,10 @@ const defaultRenderImage = ({
 
 type EventsCallbacks = {
   onSwipeToClose?: () => void;
-  // Takes over the upward swipes from onSwipeToClose: the item flies up and
-  // stays out of view until the gallery or the item is reset
-  onSwipeUp?: () => void;
+  // Takes over the upward swipes from onSwipeToClose, with the index of the
+  // page swiped: the item flies out of view and stays there until the gallery
+  // is reset
+  onSwipeUp?: (index: number) => void;
   onTap?: () => void;
   onDoubleTap?: (toScale: number) => void;
   onLongPress?: () => void;
@@ -573,6 +574,8 @@ const ResizableImage = React.memo(
     const isVertical = useSharedValue(false);
     const initialTranslateX = useSharedValue(0);
     const shouldClose = useSharedValue(false);
+    // The direction of the swipe which set shouldClose, from the same sample
+    const isSwipingUp = useSharedValue(false);
     const isMoving = useVector(0);
 
     useAnimatedReaction(
@@ -630,6 +633,11 @@ const ResizableImage = React.memo(
 
           onStart();
           isVertical.value = Math.abs(velocityY) > Math.abs(velocityX);
+          // onStart stops the paging spring short of the page: a vertical pan
+          // lets it end, so that the item follows the finger
+          if (isVertical.value && scale.value === 1) {
+            translateX.value = withSpring(getPosition(), springConfig);
+          }
           initialTranslateX.value = translateX.value;
         })
         .onUpdate(({ translationX, translationY, velocityY }) => {
@@ -706,7 +714,8 @@ const ResizableImage = React.memo(
               [edgeY[0] - offset.y.value, edgeY[1] - offset.y.value]
             );
           } else if (
-            !(scale.value === 1 && translateX.value !== getPosition()) &&
+            (isVertical.value ||
+              !(scale.value === 1 && translateX.value !== getPosition())) &&
             (!disableSwipeUp || translationY >= 0)
           ) {
             translation.y.value = translationY;
@@ -717,13 +726,35 @@ const ResizableImage = React.memo(
             shouldClose.value = disableSwipeUp
               ? destY > 220
               : Math.abs(destY) > 220;
+            isSwipingUp.value = destY < 0;
           }
         })
-        .onEnd(({ velocityX, velocityY, translationY }) => {
+        .onEnd(({ velocityX, velocityY }) => {
           'worklet';
           if (!isActive.value) return;
 
           const newHeight = scale.value * layout.y.value;
+
+          if (shouldClose.value && (onSwipeUp || onSwipeToClose)) {
+            shouldClose.value = false;
+            // A diagonal swipe out stays on its page
+            translateX.value = withSpring(getPosition(), springConfig);
+            if (isSwipingUp.value && onSwipeUp) {
+              // The gallery stays: the item leaves the view whatever the speed
+              offset.y.value = withTiming(
+                -height - newHeight - translation.y.value
+              );
+              runOnJS(onSwipeUp)(index);
+              return;
+            }
+            if (onSwipeToClose) {
+              offset.y.value = withDecay({
+                velocity: velocityY,
+              });
+              runOnJS(onSwipeToClose)();
+              return;
+            }
+          }
 
           const edgeX = getEdgeX();
 
@@ -793,19 +824,6 @@ const ResizableImage = React.memo(
                 isMoving.x.value = 0;
               }
             );
-          }
-
-          const isSwipeUp = translationY + velocityY * 0.2 < 0;
-          const onSwipeOut =
-            isSwipeUp && onSwipeUp ? onSwipeUp : onSwipeToClose;
-          if (onSwipeOut && shouldClose.value) {
-            offset.y.value = withDecay({
-              velocity: velocityY,
-            });
-            // The gallery stays after a swipe up: the next pan must not end it
-            shouldClose.value = false;
-            runOnJS(onSwipeOut)();
-            return;
           }
 
           shouldClose.value = false;
@@ -1020,7 +1038,8 @@ const ResizableImage = React.memo(
 
 export type GalleryRef = {
   setIndex: (newIndex: number, animated?: boolean) => void;
-  reset: (animated?: boolean) => void;
+  // Every item, or the one at index
+  reset: (animated?: boolean, index?: number) => void;
 };
 
 export type GalleryReactRef = React.Ref<GalleryRef>;
@@ -1160,7 +1179,11 @@ const GalleryComponent = <T extends any>(
         translateX.value = newIndex * -(dimensions.width + emptySpaceWidth);
       }
     },
-    reset(animated = false) {
+    reset(animated = false, itemIndex?: number) {
+      if (itemIndex !== undefined) {
+        refs.current?.[itemIndex]?.reset(animated);
+        return;
+      }
       refs.current?.forEach((itemRef) => itemRef.reset(animated));
     },
   }));
