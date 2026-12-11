@@ -107,8 +107,8 @@ const defaultRenderImage = ({
 type EventsCallbacks = {
   onSwipeToClose?: () => void;
   // Takes over the upward swipes from onSwipeToClose, with the index of the
-  // page swiped: the item flies out of view and stays there until the gallery
-  // is reset
+  // page swiped: the item glides up, half out of view at most, and stays there
+  // until the gallery is reset
   onSwipeUp?: (index: number) => void;
   onTap?: () => void;
   onDoubleTap?: (toScale: number) => void;
@@ -740,10 +740,13 @@ const ResizableImage = React.memo(
             // A diagonal swipe out stays on its page
             translateX.value = withSpring(getPosition(), springConfig);
             if (isSwipingUp.value && onSwipeUp) {
-              // The gallery stays: the item leaves the view whatever the speed
-              offset.y.value = withTiming(
-                -height - newHeight - translation.y.value
-              );
+              // The gallery stays, under what onSwipeUp opens: the item glides
+              // on and stops half out of view at most, so that the view is
+              // never left empty while the next screen comes
+              offset.y.value = withDecay({
+                velocity: Math.min(velocityY, 0),
+                clamp: [-height / 2 - translation.y.value, 0],
+              });
               runOnJS(onSwipeUp)(index);
               return;
             }
