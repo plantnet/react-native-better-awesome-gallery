@@ -13,6 +13,7 @@ import {
   fireGestureHandler,
   getByGestureTestId,
 } from 'react-native-gesture-handler/jest-utils';
+import { makeMutable } from 'react-native-reanimated';
 import Gallery, { snapPoint, useVector } from '../index';
 import type {
   GalleryRef,
@@ -390,6 +391,25 @@ describe('Gallery renderOverlay', () => {
     );
     await waitFor(() => expect(onSwipeUp).toHaveBeenCalledWith(0));
     expect(onIndexChange).not.toHaveBeenCalledWith(1);
+  });
+
+  it('reports the vertical position of the item shown', async () => {
+    const verticalPosition = makeMutable(0);
+    const onSwipeUp = jest.fn();
+    await render(
+      <Gallery
+        data={makeData(3)}
+        containerDimensions={{ width: 300, height: 600 }}
+        renderItem={renderTextItem}
+        renderOverlay={renderTextOverlay}
+        onSwipeUp={onSwipeUp}
+        swipeUpOffset={250}
+        verticalPosition={verticalPosition}
+      />
+    );
+    await act(() => swipeVertically(-300));
+    await waitFor(() => expect(onSwipeUp).toHaveBeenCalledWith(0));
+    await waitFor(() => expect(verticalPosition.value).toBeLessThan(-100));
   });
 
   it('goes by the direction which crossed the threshold', async () => {

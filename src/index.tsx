@@ -178,6 +178,8 @@ type Props<T> = EventsCallbacks & {
   hideAdjacentImagesOnScaledImage: boolean;
   disableVerticalSwipe: boolean;
   disableSwipeUp?: boolean;
+  swipeUpOffset?: number;
+  verticalPosition?: SharedValue<number>;
   loop: boolean;
   onScaleChange?: (scale: number) => void;
   onScaleChangeRange?: { start: number; end: number };
@@ -229,6 +231,8 @@ const ResizableImage = React.memo(
     hideAdjacentImagesOnScaledImage,
     disableVerticalSwipe,
     disableSwipeUp,
+    swipeUpOffset,
+    verticalPosition,
     loop,
     length,
     onScaleChange,
@@ -595,6 +599,18 @@ const ResizableImage = React.memo(
       }
     );
 
+    useAnimatedReaction(
+      () =>
+        isActive.value && scale.value === 1
+          ? offset.y.value + translation.y.value
+          : null,
+      (position) => {
+        if (verticalPosition && position !== null) {
+          verticalPosition.value = position;
+        }
+      }
+    );
+
     // The page and its overlay each get one: a swipe starting on the overlay
     // pages too, while its touchables keep their taps
     const createPanGesture = () =>
@@ -743,10 +759,16 @@ const ResizableImage = React.memo(
               // The gallery stays, under what onSwipeUp opens: the item glides
               // on and stops half out of view at most, so that the view is
               // never left empty while the next screen comes
-              offset.y.value = withDecay({
-                velocity: Math.min(velocityY, 0),
-                clamp: [-height / 2 - translation.y.value, 0],
-              });
+              offset.y.value =
+                swipeUpOffset === undefined
+                  ? withDecay({
+                      velocity: Math.min(velocityY, 0),
+                      clamp: [-height / 2 - translation.y.value, 0],
+                    })
+                  : withSpring(
+                      -swipeUpOffset - translation.y.value,
+                      springConfig
+                    );
               runOnJS(onSwipeUp)(index);
               return;
             }
@@ -1086,6 +1108,16 @@ type GalleryProps<T> = EventsCallbacks & {
   hideAdjacentImagesOnScaledImage?: boolean;
   disableVerticalSwipe?: boolean;
   disableSwipeUp?: boolean;
+  /**
+   * With onSwipeUp: how far above its place the item stops after a swipe up,
+   * e.g. to show a panel under it. Without it, the item glides on
+   */
+  swipeUpOffset?: number;
+  /**
+   * Written with the vertical position of the item shown (0 at its place,
+   * negative above), to move something with it as it is swiped
+   */
+  verticalPosition?: SharedValue<number>;
   loop?: boolean;
   onScaleChange?: (scale: number) => void;
   onScaleChangeRange?: { start: number; end: number };
@@ -1115,6 +1147,8 @@ const GalleryComponent = <T extends any>(
     containerDimensions,
     disableVerticalSwipe,
     disableSwipeUp = false,
+    swipeUpOffset,
+    verticalPosition,
     loop = false,
     onScaleChange,
     onScaleChangeRange,
@@ -1274,6 +1308,8 @@ const GalleryComponent = <T extends any>(
                 hideAdjacentImagesOnScaledImage,
                 disableVerticalSwipe,
                 disableSwipeUp,
+                swipeUpOffset,
+                verticalPosition,
                 loop: isLoop,
                 onScaleChange,
                 onScaleChangeRange,
