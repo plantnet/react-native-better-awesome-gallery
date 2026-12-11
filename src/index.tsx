@@ -106,6 +106,9 @@ const defaultRenderImage = ({
 
 type EventsCallbacks = {
   onSwipeToClose?: () => void;
+  // Takes over the upward swipes from onSwipeToClose: the item flies up and
+  // stays out of view until the gallery or the item is reset
+  onSwipeUp?: () => void;
   onTap?: () => void;
   onDoubleTap?: (toScale: number) => void;
   onLongPress?: () => void;
@@ -207,6 +210,7 @@ const ResizableImage = React.memo(
     width,
     height,
     onSwipeToClose,
+    onSwipeUp,
     onTap,
     onDoubleTap,
     onLongPress,
@@ -715,7 +719,7 @@ const ResizableImage = React.memo(
               : Math.abs(destY) > 220;
           }
         })
-        .onEnd(({ velocityX, velocityY }) => {
+        .onEnd(({ velocityX, velocityY, translationY }) => {
           'worklet';
           if (!isActive.value) return;
 
@@ -791,11 +795,16 @@ const ResizableImage = React.memo(
             );
           }
 
-          if (onSwipeToClose && shouldClose.value) {
+          const isSwipeUp = translationY + velocityY * 0.2 < 0;
+          const onSwipeOut =
+            isSwipeUp && onSwipeUp ? onSwipeUp : onSwipeToClose;
+          if (onSwipeOut && shouldClose.value) {
             offset.y.value = withDecay({
               velocity: velocityY,
             });
-            runOnJS(onSwipeToClose)();
+            // The gallery stays after a swipe up: the next pan must not end it
+            shouldClose.value = false;
+            runOnJS(onSwipeOut)();
             return;
           }
 

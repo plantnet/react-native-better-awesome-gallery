@@ -167,6 +167,7 @@ instead.
 | Prop                                                             | Description                                                                                                                    | Type       |
 |------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|------------|
 | onSwipeToClose()                                                 | Fired when user swiped to top/bottom                                                                                           | `Function` |
+| onSwipeUp()                                                      | Fired instead of `onSwipeToClose` when user swiped to top, e.g. to open details. The item flies out of view and stays there: call `ref.reset()` to bring it back | `Function` |
 | onTranslationYChange(translationY: number, shouldClose: boolean) | `'worklet';` Fired when user is swiping vertically to close the gallery                                                        | `Worklet`  |
 | onTap()                                                          | Fired when user tap on image                                                                                                   | `Function` |
 | onDoubleTap(toScale: number)                                     | Fired when user double tap on image                                                                                            | `Function` |
