@@ -156,6 +156,8 @@ instead.
 | hideAdjacentImagesOnScaledImage? | Hides next and previous images when scale > 1                                                                                                                                   | `boolean`                                                                                        | `false`                                                                |
 | disableVerticalSwipe?            | Disables vertical swipe when scale == 1                                                                                                                                         | `boolean`                                                                                        | `false`                                                                |
 | disableSwipeUp?                  | Disables swipe up when scale == 1                                                                                                                                               | `boolean`                                                                                        | `false`                                                                |
+| swipeUpOffset?                   | With `onSwipeUp`: how far above its place the item stops after a swipe up, e.g. to show a panel under it. Without it, the item glides on | `number` | `undefined` |
+| verticalPosition?                | Written with the vertical position of the item shown (0 at its place, negative above), to move something with it as it is swiped | `SharedValue<number>` | `undefined` |
 | loop?                            | Allows user to swipe infinitely. Works with 2 pages or more, the end page included                                                                                                                   | `boolean`                                                                                        | `false`                                                                |
 | onScaleChange?                   | Is called when scale is changed                                                                                                                                                 | `(scale: number) => void`                                                                        | `undefined`                                                            |
 | onScaleChangeRange?              | Shows range of scale in which `onScaleChange` is called                                                                                                                         | `{start: number, end: number}`                                                                   | `undefined`                                                            |
@@ -167,6 +169,8 @@ instead.
 | Prop                                                             | Description                                                                                                                    | Type       |
 |------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|------------|
 | onSwipeToClose()                                                 | Fired when user swiped to top/bottom                                                                                           | `Function` |
+| onSwipeUp(index: number)                                         | Fired instead of `onSwipeToClose` when user swiped to top, with the index of the page swiped, e.g. to open its details. The item glides up, half out of view at most, and stays there: call `ref.reset(true, index)` to bring it back | `Function` |
+| onSwipeUpEnd(index: number)                                      | Fired when an item left swiped up is back at its place after a pan: pulled down, a raised item goes back instead of closing | `Function` |
 | onTranslationYChange(translationY: number, shouldClose: boolean) | `'worklet';` Fired when user is swiping vertically to close the gallery                                                        | `Worklet`  |
 | onTap()                                                          | Fired when user tap on image                                                                                                   | `Function` |
 | onDoubleTap(toScale: number)                                     | Fired when user double tap on image                                                                                            | `Function` |
@@ -188,7 +192,7 @@ const ref = useRef<GalleryRef>(null);
 | Prop     | Description               | Type                                             |
 |----------|---------------------------|--------------------------------------------------|
 | setIndex | Sets active index         | `(newIndex: number, animated?: boolean) => void` |
-| reset    | Resets scale, translation | `(animated?: boolean) => void`                   |
+| reset    | Resets scale, translation of every item, or of the item at index | `(animated?: boolean, index?: number) => void`                   |
 
 ## Credits
 

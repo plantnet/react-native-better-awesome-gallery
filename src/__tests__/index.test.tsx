@@ -13,6 +13,7 @@ import {
   fireGestureHandler,
   getByGestureTestId,
 } from 'react-native-gesture-handler/jest-utils';
+import { makeMutable } from 'react-native-reanimated';
 import Gallery, { snapPoint, useVector } from '../index';
 import type {
   GalleryRef,
@@ -185,6 +186,18 @@ describe('Gallery', () => {
     await waitFor(() => expect(onIndexChange).toHaveBeenCalledWith(5));
   });
 
+  it('resets a single item on ref.reset with an index', async () => {
+    const ref = React.createRef<GalleryRef>();
+    await render(
+      <Gallery ref={ref} data={makeData(3)} renderItem={renderTextItem} />
+    );
+    await act(() => {
+      ref.current?.reset(true, 1);
+      ref.current?.reset(false, 5);
+    });
+    expect(screen.getByTestId('item-1')).toBeTruthy();
+  });
+
   it('supports animated setIndex and reset without crashing', async () => {
     const ref = React.createRef<GalleryRef>();
     await render(
@@ -288,6 +301,213 @@ describe('Gallery renderOverlay', () => {
       ]);
     });
     await waitFor(() => expect(onIndexChange).toHaveBeenLastCalledWith(1));
+  });
+
+  const swipeVertically = (translationY: number) =>
+    fireGestureHandler(getByGestureTestId('gallery-overlay-pan-0'), [
+      { state: State.BEGAN, translationY: 0, velocityY: 0 },
+      {
+        state: State.ACTIVE,
+        translationY: translationY / 10,
+        velocityY: translationY * 4,
+      },
+      { translationY: translationY / 2, velocityY: translationY * 4 },
+      { translationY, velocityY: translationY * 4 },
+      { state: State.END, translationY, velocityY: translationY * 4 },
+    ]);
+
+  const renderSwipeableGallery = (callbacks: {
+    onSwipeToClose?: () => void;
+    onSwipeUp?: () => void;
+  }) =>
+    render(
+      <Gallery
+        data={makeData(3)}
+        containerDimensions={{ width: 300, height: 600 }}
+        renderItem={renderTextItem}
+        renderOverlay={renderTextOverlay}
+        {...callbacks}
+      />
+    );
+
+  it('calls onSwipeUp, not onSwipeToClose, on a swipe up', async () => {
+    const onSwipeToClose = jest.fn();
+    const onSwipeUp = jest.fn();
+    await renderSwipeableGallery({ onSwipeToClose, onSwipeUp });
+    await act(() => swipeVertically(-300));
+    await waitFor(() => expect(onSwipeUp).toHaveBeenCalledWith(0));
+    expect(onSwipeToClose).not.toHaveBeenCalled();
+  });
+
+  it('stays on its page after a diagonal swipe up', async () => {
+    const onSwipeUp = jest.fn();
+    const onIndexChange = jest.fn();
+    await render(
+      <Gallery
+        data={makeData(3)}
+        containerDimensions={{ width: 300, height: 600 }}
+        renderItem={renderTextItem}
+        renderOverlay={renderTextOverlay}
+        onSwipeUp={onSwipeUp}
+        onIndexChange={onIndexChange}
+      />
+    );
+    await act(() =>
+      fireGestureHandler(getByGestureTestId('gallery-overlay-pan-0'), [
+        {
+          state: State.BEGAN,
+          translationX: 0,
+          translationY: 0,
+          velocityX: 0,
+          velocityY: 0,
+        },
+        {
+          state: State.ACTIVE,
+          translationX: -10,
+          translationY: -30,
+          velocityX: -1500,
+          velocityY: -2000,
+        },
+        {
+          translationX: -60,
+          translationY: -150,
+          velocityX: -1500,
+          velocityY: -2000,
+        },
+        {
+          translationX: -100,
+          translationY: -300,
+          velocityX: -1500,
+          velocityY: -2000,
+        },
+        {
+          state: State.END,
+          translationX: -100,
+          translationY: -300,
+          velocityX: -1500,
+          velocityY: -2000,
+        },
+      ])
+    );
+    await waitFor(() => expect(onSwipeUp).toHaveBeenCalledWith(0));
+    expect(onIndexChange).not.toHaveBeenCalledWith(1);
+  });
+
+  it('reports the vertical position of the item shown', async () => {
+    const verticalPosition = makeMutable(0);
+    const onSwipeUp = jest.fn();
+    await render(
+      <Gallery
+        data={makeData(3)}
+        containerDimensions={{ width: 300, height: 600 }}
+        renderItem={renderTextItem}
+        renderOverlay={renderTextOverlay}
+        onSwipeUp={onSwipeUp}
+        swipeUpOffset={250}
+        verticalPosition={verticalPosition}
+      />
+    );
+    await act(() => swipeVertically(-300));
+    await waitFor(() => expect(onSwipeUp).toHaveBeenCalledWith(0));
+    await waitFor(() => expect(verticalPosition.value).toBeLessThan(-100));
+  });
+
+  it('brings a raised item back on a pull down, without closing', async () => {
+    jest.useFakeTimers();
+    try {
+      const onSwipeToClose = jest.fn();
+      const onSwipeUp = jest.fn();
+      const onSwipeUpEnd = jest.fn();
+      await render(
+        <Gallery
+          data={makeData(3)}
+          containerDimensions={{ width: 300, height: 600 }}
+          renderItem={renderTextItem}
+          renderOverlay={renderTextOverlay}
+          onSwipeToClose={onSwipeToClose}
+          onSwipeUp={onSwipeUp}
+          onSwipeUpEnd={onSwipeUpEnd}
+          swipeUpOffset={250}
+        />
+      );
+      await act(() => swipeVertically(-300));
+      await act(() => jest.advanceTimersByTime(2000));
+      expect(onSwipeUp).toHaveBeenCalledWith(0);
+      await act(() => swipeVertically(300));
+      await act(() => jest.advanceTimersByTime(2000));
+      expect(onSwipeUpEnd).toHaveBeenCalledWith(0);
+      expect(onSwipeToClose).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('goes by the direction which crossed the threshold', async () => {
+    const onSwipeToClose = jest.fn();
+    const onSwipeUp = jest.fn();
+    await renderSwipeableGallery({ onSwipeToClose, onSwipeUp });
+    // A fling down, then a pause above the start before the finger lifts
+    await act(() =>
+      fireGestureHandler(getByGestureTestId('gallery-overlay-pan-0'), [
+        { state: State.BEGAN, translationY: 0, velocityY: 0 },
+        { state: State.ACTIVE, translationY: -40, velocityY: 1300 },
+        { translationY: -30, velocityY: 1300 },
+        { state: State.END, translationY: -30, velocityY: 0 },
+      ])
+    );
+    await waitFor(() => expect(onSwipeToClose).toHaveBeenCalledTimes(1));
+    expect(onSwipeUp).not.toHaveBeenCalled();
+  });
+
+  it('still closes on a swipe down when onSwipeUp is given', async () => {
+    const onSwipeToClose = jest.fn();
+    const onSwipeUp = jest.fn();
+    await renderSwipeableGallery({ onSwipeToClose, onSwipeUp });
+    await act(() => swipeVertically(300));
+    await waitFor(() => expect(onSwipeToClose).toHaveBeenCalledTimes(1));
+    expect(onSwipeUp).not.toHaveBeenCalled();
+  });
+
+  it('closes on a swipe up without onSwipeUp', async () => {
+    const onSwipeToClose = jest.fn();
+    await renderSwipeableGallery({ onSwipeToClose });
+    await act(() => swipeVertically(-300));
+    await waitFor(() => expect(onSwipeToClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not swipe up again on the next pan', async () => {
+    const onSwipeToClose = jest.fn();
+    const onSwipeUp = jest.fn();
+    await renderSwipeableGallery({ onSwipeToClose, onSwipeUp });
+    await act(() => swipeVertically(-300));
+    // A horizontal pan leaves the vertical state of the previous one as it was
+    await act(() =>
+      fireGestureHandler(getByGestureTestId('gallery-overlay-pan-0'), [
+        {
+          state: State.BEGAN,
+          translationX: 0,
+          translationY: 0,
+          velocityX: 0,
+          velocityY: 0,
+        },
+        {
+          state: State.ACTIVE,
+          translationX: 12,
+          translationY: 0,
+          velocityX: 50,
+          velocityY: 0,
+        },
+        {
+          state: State.END,
+          translationX: 15,
+          translationY: 0,
+          velocityX: 50,
+          velocityY: 0,
+        },
+      ])
+    );
+    await waitFor(() => expect(onSwipeUp).toHaveBeenCalledTimes(1));
+    expect(onSwipeToClose).not.toHaveBeenCalled();
   });
 
   it('can stop drawing an overlay which calls hooks', async () => {
